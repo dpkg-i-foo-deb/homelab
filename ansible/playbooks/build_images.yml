@@ -26,12 +26,11 @@
       containers.podman.podman_image:
         name: '{{ registry_host }}.{{ internet_host }}:5000/caddy-bmc:latest'
         state: build
-        pull: true
         force: true
         push: true
         build:
           container_file: "{{ lookup('template', 'caddy/Containerfile.j2') }}"
-          cache: false
+          extra_args: "--pull=always"
 
     - name: Build code-server image
       become: true
