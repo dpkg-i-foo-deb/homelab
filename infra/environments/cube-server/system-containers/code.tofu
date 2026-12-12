@@ -16,12 +16,11 @@ resource "incus_instance" "code" {
     "limits.cpu"                  = 4
     "limits.cpu.allowance"        = "80%"
     "limits.memory"               = "8GiB"
-    "limits.memory.swap"          = "true"
-    "limits.memory.swap.priority" = "0"
     "cloud-init.user-data" = templatefile(
       "${path.root}/cloud-init/generic.yml.tftpl",
       {
         ssh_public_key           = var.ssh_public_key
+        ssh_automation_key       = var.ssh_automation_key
         lxc_user_password        = var.lxc_user_password
         lxc_username             = "bmc"
         lxc_username_description = "Coding Linux System Container"
@@ -37,6 +36,7 @@ resource "incus_instance" "code" {
     properties = {
       network                   = var.trusted_net.name
       "ipv4.address"            = "10.0.0.15"
+      "ipv6.address"            = "none"
       "security.ipv4_filtering" = true
       "security.ipv6_filtering" = true
       "security.mac_filtering"  = true

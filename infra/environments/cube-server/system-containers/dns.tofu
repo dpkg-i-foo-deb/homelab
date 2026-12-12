@@ -10,8 +10,8 @@ resource "incus_storage_volume" "dns_vpn_data" {
   project = "default"
 }
 
-resource "incus_storage_volume" "dns_home_unrestricted_data" {
-  name    = "dns-home-unrestricted-data"
+resource "incus_storage_volume" "dns_homelab_data" {
+  name    = "dns-homelab-data"
   pool    = var.virt_main_pool
   project = "default"
 }
@@ -22,15 +22,14 @@ resource "incus_instance" "dns_home" {
 
   config = {
     "boot.autostart"              = true
-    "limits.cpu"                  = 1
-    "limits.cpu.allowance"        = "20%"
-    "limits.memory"               = "4GiB"
-    "limits.memory.swap"          = "true"
-    "limits.memory.swap.priority" = "0"
+    "limits.cpu"                  = 2
+    "limits.cpu.allowance"        = "50%"
+    "limits.memory"               = "8GiB"
     "cloud-init.user-data" = templatefile(
       "${path.root}/cloud-init/generic.yml.tftpl",
       {
         ssh_public_key           = var.ssh_public_key,
+        ssh_automation_key       = var.ssh_automation_key
         lxc_username             = "bmc"
         lxc_username_description = "DNS Linux System Container"
         lxc_user_password        = var.lxc_user_password,
@@ -45,6 +44,7 @@ resource "incus_instance" "dns_home" {
     properties = {
       network                   = var.dns_net.name
       "ipv4.address"            = "10.0.2.2"
+      "ipv6.address"            = "none"
       "security.ipv4_filtering" = true
       "security.ipv6_filtering" = true
       "security.mac_filtering"  = true
@@ -91,23 +91,22 @@ resource "incus_instance" "dns_home" {
 
 }
 
-resource "incus_instance" "dns_home_unrestricted" {
-  name  = "dns-home-unrestricted"
+resource "incus_instance" "dns_vpn" {
+  name  = "dns-vpn"
   image = "images:debian/trixie/cloud"
 
   config = {
     "boot.autostart"              = true
-    "limits.cpu"                  = 1
-    "limits.cpu.allowance"        = "20%"
-    "limits.memory"               = "4GiB"
-    "limits.memory.swap"          = "true"
-    "limits.memory.swap.priority" = "0"
+    "limits.cpu"                  = 2
+    "limits.cpu.allowance"        = "50%"
+    "limits.memory"               = "8GiB"
     "cloud-init.user-data" = templatefile(
       "${path.root}/cloud-init/generic.yml.tftpl",
       {
         ssh_public_key           = var.ssh_public_key,
+        ssh_automation_key       = var.ssh_automation_key
         lxc_username             = "bmc"
-        lxc_username_description = "Unrestricted DNS Linux System Container"
+        lxc_username_description = "DNS server for VPN"
         lxc_user_password        = var.lxc_user_password,
         ansible_password         = var.ansible_password
       }
@@ -119,7 +118,8 @@ resource "incus_instance" "dns_home_unrestricted" {
     type = "nic"
     properties = {
       network                   = var.dns_net.name
-      "ipv4.address"            = "10.0.2.3"
+      "ipv4.address"            = "10.0.2.4"
+      "ipv6.address"            = "none"
       "security.ipv4_filtering" = true
       "security.ipv6_filtering" = true
       "security.mac_filtering"  = true
@@ -141,7 +141,7 @@ resource "incus_instance" "dns_home_unrestricted" {
     type = "disk"
     properties = {
       path   = "/home"
-      source = incus_storage_volume.dns_home_unrestricted_data.name
+      source = incus_storage_volume.dns_vpn_data.name
       pool   = var.virt_main_pool
     }
   }
@@ -166,21 +166,20 @@ resource "incus_instance" "dns_home_unrestricted" {
 
 }
 
-resource "incus_instance" "dns_vpn" {
-  name  = "dns-vpn"
+resource "incus_instance" "dns_homelab" {
+  name  = "dns-homelab"
   image = "images:debian/trixie/cloud"
 
   config = {
     "boot.autostart"              = true
-    "limits.cpu"                  = 1
-    "limits.cpu.allowance"        = "20%"
-    "limits.memory"               = "4GiB"
-    "limits.memory.swap"          = "true"
-    "limits.memory.swap.priority" = "0"
+    "limits.cpu"                  = 2
+    "limits.cpu.allowance"        = "50%"
+    "limits.memory"               = "8GiB"
     "cloud-init.user-data" = templatefile(
       "${path.root}/cloud-init/generic.yml.tftpl",
       {
         ssh_public_key           = var.ssh_public_key,
+        ssh_automation_key       = var.ssh_automation_key
         lxc_username             = "bmc"
         lxc_username_description = "DNS server for VPN"
         lxc_user_password        = var.lxc_user_password,
@@ -194,7 +193,8 @@ resource "incus_instance" "dns_vpn" {
     type = "nic"
     properties = {
       network                   = var.dns_net.name
-      "ipv4.address"            = "10.0.2.4"
+      "ipv4.address"            = "10.0.2.5"
+      "ipv6.address"            = "none"
       "security.ipv4_filtering" = true
       "security.ipv6_filtering" = true
       "security.mac_filtering"  = true
@@ -216,7 +216,7 @@ resource "incus_instance" "dns_vpn" {
     type = "disk"
     properties = {
       path   = "/home"
-      source = incus_storage_volume.dns_vpn_data.name
+      source = incus_storage_volume.dns_homelab_data.name
       pool   = var.virt_main_pool
     }
   }

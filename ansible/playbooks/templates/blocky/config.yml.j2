@@ -1,0 +1,56 @@
+upstreams:
+  groups:
+    default:
+      - 1.1.1.1
+      - 8.8.8.8
+customDNS:
+  mapping:
+    {{ registry_host }}.{{ internet_host }}: {{ hostvars['cube-reverse-proxy']['ansible_host'] }}
+    {{ code_personal_host }}.{{ internet_host }}: {{ hostvars['cube-reverse-proxy']['ansible_host'] }}
+    {{ music_host }}.{{ internet_host }}: {{ hostvars['cube-reverse-proxy']['ansible_host'] }}
+    {{ photos_host }}.{{ internet_host }}: {{ hostvars['cube-reverse-proxy']['ansible_host'] }}
+    {{ metrics_host }}.{{ internet_host }}: {{ hostvars['cube-reverse-proxy']['ansible_host'] }}
+
+
+blocking:
+  denylists:
+    ads:
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/ultimate.txt
+    security:
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/fake.txt
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/tif.txt
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/nosafesearch.txt
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/hoster.txt
+    annoyances:
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/popupads.txt
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/nsfw.txt
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/spam-tlds-onlydomains.txt
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/gambling.txt
+    vendor:
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.amazon.txt
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.apple.txt
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.huawei.txt
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.winoffice.txt
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.samsung.txt
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.tiktok.extended.txt
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.lgwebos.txt
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.roku.txt
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.vivo.txt
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.oppo-realme.txt
+      - https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.xiaomi.txt
+  clientGroupsBlock:
+    default:
+      - ads
+      - security
+      - annoyances
+      - vendor
+  loading:
+    strategy: fast
+    downloads:
+      timeout: 10m
+      attempts: 10
+      cooldown: 5s
+      cachePath: /var/cache/blocky/lists
+ports:
+  dns: 53
+  http: 4000

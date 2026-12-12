@@ -12,6 +12,7 @@ resource "incus_instance" "automation" {
       "${path.root}/cloud-init/generic.yml.tftpl",
       {
         ssh_public_key           = var.ssh_public_key
+        ssh_automation_key       = var.ssh_automation_key
         lxc_username             = "bmc"
         lxc_username_description = "Host to run automation tools"
         lxc_user_password        = var.lxc_user_password
@@ -26,6 +27,7 @@ resource "incus_instance" "automation" {
     properties = {
       network                   = var.management_net.name
       "ipv4.address"            = "10.0.1.11"
+      "ipv6.address"            = "none"
       "security.ipv4_filtering" = true
       "security.ipv6_filtering" = true
       "security.mac_filtering"  = true
