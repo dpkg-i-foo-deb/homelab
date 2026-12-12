@@ -4,6 +4,7 @@ upstreams:
       - 1.1.1.1
       - 8.8.8.8
 customDNS:
+  filterUnmappedTypes: false
   mapping:
     {{ registry_host }}.{{ internet_host }}: {{ hostvars['cube-reverse-proxy']['ansible_host'] }}
     {{ code_personal_host }}.{{ internet_host }}: {{ hostvars['cube-reverse-proxy']['ansible_host'] }}
