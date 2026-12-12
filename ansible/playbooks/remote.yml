@@ -19,7 +19,7 @@
       vars:
         quadlet_service_definition:
           name: termix
-          image: '{{ registry_host }}.{{ internet_host }}:443/ghcr/lukegus/termix:latest'
+          image: '{{ registry_host }}.{{ internet_host }}:443/ghcr/termix-ssh/termix:latest'
           user: '{{ container_user }}'
           ports: '8080:8080'
           volumes:
