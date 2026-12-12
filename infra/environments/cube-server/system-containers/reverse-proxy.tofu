@@ -12,8 +12,8 @@ resource "incus_instance" "reverse_proxy" {
   image = "images:debian/trixie/cloud"
   config = {
     "boot.autostart"              = true
-    "limits.cpu"                  = 1
-    "limits.cpu.allowance"        = "40%"
+    "limits.cpu"                  = 2
+    "limits.cpu.allowance"        = "50%"
     "limits.memory"               = "8GiB"
     "cloud-init.user-data" = templatefile(
       "${path.root}/cloud-init/generic.yml.tftpl",

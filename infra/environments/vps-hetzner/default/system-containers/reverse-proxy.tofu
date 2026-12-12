@@ -13,8 +13,8 @@ resource "incus_instance" "reverse_proxy" {
 
   config = {
     "boot.autostart"       = true
-    "limits.cpu"           = 4
-    "limits.cpu.allowance" = "80%"
+    "limits.cpu"           = 2
+    "limits.cpu.allowance" = "20%"
     "limits.memory"        = "1500MiB"
     "cloud-init.user-data" = templatefile(
       "${path.root}/cloud-init/generic.yml.tftpl",
