@@ -40,3 +40,11 @@ SecRule REQUEST_URI "@rx ^/admin/realms/[^/]+$" \
     nolog,\
     ctl:ruleRemoveById=932130,\
     ctl:ruleRemoveById=933135"
+
+# Allow Keycloak Admin Console whoami endpoint (path ends in /whoami)
+SecRule REQUEST_FILENAME "@rx ^/admin/[^/]+/console/whoami$" \
+    "id:10005,\
+    phase:1,\
+    pass,\
+    nolog,\
+    ctl:ruleRemoveById=932260"
