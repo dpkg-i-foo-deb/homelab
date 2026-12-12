@@ -30,6 +30,7 @@
         push: true
         build:
           container_file: "{{ lookup('template', 'caddy/Containerfile.j2') }}"
+          cache: false
 
     - name: Build code-server image
       become: true
