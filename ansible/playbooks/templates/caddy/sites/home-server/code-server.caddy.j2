@@ -22,3 +22,29 @@
   import letsencrypt_cloudflare_dns
   import proxy_oauth {{ hostvars['cube-code']['ansible_host']}}:4181 http://{{ hostvars['cube-code']['ansible_host'] }}:8443
 }
+
+{{ lan_prefix }}.{{ code_personal_host }}.{{ internet_host }},
+{{ code_personal_host }}.{{ internet_host }},
+*.{{ code_personal_host }}.{{ internet_host }} {
+
+  @waf {
+    import waf_skip_images
+    import waf_skip_archives
+    import waf_skip_websockets
+  }
+
+  coraza_waf @waf {
+    load_owasp_crs
+
+    directives "
+      Include /etc/caddy/waf/core/owasp_coraza.conf
+      Include /etc/caddy/waf/rules/code-server.conf
+      Include /etc/caddy/waf/core/crs_rules.conf
+    "
+  }
+
+  import logging personal_code.log
+  import error_handler
+  import letsencrypt_cloudflare_dns
+  import proxy_oauth {{ hostvars['cube-code']['ansible_host']}}:4181 http://{{ hostvars['cube-code']['ansible_host'] }}:8443
+}
