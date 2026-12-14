@@ -1,9 +1,16 @@
-# Avoid blocking Gemini Code Assist
-SecRule ARGS:vscode-resource-base-authority ".*" \
+# Disable response body inspection/buffering for code-server and Antigravity
+# (overrides SecResponseBodyAccess On in owasp_coraza.conf)
+SecResponseBodyAccess Off
+
+# Avoid blocking code-server webviews (Antigravity, Gemini Code Assist, etc.):
+# CRS 930120 matches ".vscode" inside "vscode-resource.vscode-cdn.net".
+# Uses runtime ctl: because code-server.conf is included before crs_rules.conf.
+SecRule ARGS:vscode-resource-base-authority "@rx ^[a-z0-9-]+(\.[a-z0-9-]+)*\.vscode-cdn\.net$" \
   "id:1002,\
   phase:1,\
   pass,\
   nolog,\
+  t:none,t:lowercase,\
   ctl:ruleRemoveTargetById=930120;ARGS:vscode-resource-base-authority"
 
 # Avoid blocking VSCode extensions
