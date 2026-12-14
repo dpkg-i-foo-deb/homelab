@@ -32,6 +32,8 @@
           env:
             SUDO_PASSWORD: 'code'
             PROXY_DOMAIN: '{{ code_personal_host }}.{{ internet_host }}'
+            ANTIGRAVITY_CDE: 'true'
+            AGY_ALLOWED_DOMAINS: '{{ code_personal_host }}.{{ internet_host }}'
             PUID: '1000'
             PGID: '1000'
 
