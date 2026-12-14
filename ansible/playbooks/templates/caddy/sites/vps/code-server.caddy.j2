@@ -1,4 +1,5 @@
-{{ code_personal_host }}.{{ internet_host }} {
+{{ code_personal_host }}.{{ internet_host }},
+*.{{ code_personal_host }}.{{ internet_host }} {
 
   @waf {
     import waf_skip_images
