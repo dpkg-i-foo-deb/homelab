@@ -43,11 +43,11 @@ Both `vpn-gateway` containers SHALL have their `eth3` (`management`) NIC removed
 - **THEN** traffic routes through the hypervisor and `vpn-gateway`'s `transit` interface without needing `eth3` on `management`
 
 ### Requirement: OVN-compatible NIC security flags
-When reattaching `de-fsn1-mon` and `de-fsn1-remote` to OVN `management`, `nic_bridged`-only `security.port_isolation` SHALL be removed while `security.mac_filtering`, `security.ipv4_filtering`, and `security.ipv6_filtering` remain enforced; container-to-container OVN ACL isolation is deferred to a separate change.
+When reattaching containers to OVN `management`, `nic_bridged`-only `security.port_isolation` and per-NIC `ipv6.address = "none"` SHALL be removed (IPv6 stays disabled on the `management` network itself), while `security.mac_filtering`, `security.ipv4_filtering`, and `security.ipv6_filtering` remain enforced; container-to-container OVN ACL isolation is deferred to a separate change.
 
-#### Scenario: Incompatible port_isolation removed cleanly
-- **WHEN** `monitoring.tofu` and `remote.tofu` are applied against OVN `management`
-- **THEN** `security.port_isolation` is absent and OVN port security enforces MAC/IP anti-spoofing
+#### Scenario: Incompatible bridge-only NIC flags removed cleanly
+- **WHEN** `monitoring.tofu`, `remote.tofu`, `automation.tofu`, and `bastion.tofu` are applied against OVN `management`
+- **THEN** `security.port_isolation` and per-NIC `ipv6.address = "none"` are absent and OVN port security enforces MAC/IP anti-spoofing
 
 ### Requirement: Staged hypervisor reboot recovery verification
 After cutover completes on both sites, each hypervisor SHALL be rebooted one at a time to verify fully automatic startup ordering and dataplane recovery.
