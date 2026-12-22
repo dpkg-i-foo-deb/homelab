@@ -1,134 +1,153 @@
+---
 hypervisors:
   hosts:
-    cube-hypervisor:
+    co-axm1-hv-01:
       ansible_host: 192.168.8.10
-    hetzner-hypervisor:
+      provider: self_hosted
+    de-fsn1-hv-01:
       ansible_host: 46.224.174.85
       container_user: 'bmc'
+      provider: hetzner
 
 wireguard_underlay:
   hosts:
-    hetzner-hypervisor:
-    cube-hypervisor:
+    de-fsn1-hv-01:
+    co-axm1-hv-01:
+
+ovn_ic_az:
+  hosts:
+    de-fsn1-hv-01:
+    co-axm1-hv-01:
+
+ovn_ic_db:
+  hosts:
+    de-fsn1-hv-01:
 
 bastions:
   hosts:
-    cube-bastion:
+    co-axm1-bastion:
       ansible_host: 10.0.1.10
       container_user: 'bmc'
 
 remote_access_servers:
   hosts:
-    hetzner-remote:
+    de-fsn1-remote:
       ansible_host: 10.0.251.10
       container_user: 'bmc'
 
 vpn_gateways:
   hosts:
-    hetzner-vpn-gateway:
+    de-fsn1-vpn-gw:
       ansible_host: 10.0.252.20
       container_user: 'bmc'
-    cube-vpn-gateway:
+    co-axm1-vpn-gw:
       ansible_host: 10.0.6.20
       container_user: 'bmc'
 
 vpn_servers:
   hosts:
-    hetzner-vpn:
+    de-fsn1-vpn:
       ansible_host: 10.0.254.12
-      # ansible_ssh_common_args: '-o ProxyCommand="ssh -o StrictHostKeyChecking=no -W %h:%p -q {{ vps_proxy_jump_target }}"'
       container_user: 'bmc'
 
 registry_servers:
   hosts:
-    cube-registry:
+    co-axm1-reg:
       ansible_host: 10.0.0.14
       container_user: 'bmc'
 
 code:
   hosts:
-    cube-code:
+    co-axm1-code:
       ansible_host: 10.0.0.15
       container_user: 'bmc'
 
 dns_servers:
   hosts:
-    cube-home-dns:
+    co-axm1-dns-home:
       ansible_host: 10.0.2.2
       container_user: bmc
-    cube-vpn-dns:
+    co-axm1-dns-vpn:
       ansible_host: 10.0.2.4
       container_user: bmc
-    cube-homelab-dns:
+    co-axm1-dns-lab:
       ansible_host: 10.0.2.5
       container_user: bmc
 
 automation_servers:
   hosts:
-    cube-automation:
+    co-axm1-ci:
       ansible_host: 10.0.1.11
       container_user: 'bmc'
 
 streaming:
   hosts:
-    cube-streaming:
+    co-axm1-media:
       ansible_host: 10.0.0.13
       container_user: bmc
 
 security:
   hosts:
-    hetzner-security:
+    de-fsn1-sec:
       ansible_host: 10.0.254.10
       container_user: bmc
 
 reverse_proxy_servers:
   hosts:
-    cube-reverse-proxy:
+    co-axm1-proxy:
       ansible_host: 10.0.5.10
       container_user: bmc
       caddy_profile: 'home-server'
-    hetzner-reverse-proxy:
+    de-fsn1-proxy:
       ansible_host: 10.0.253.10
       container_user: 'bmc'
       caddy_profile: 'vps'
 
 knowledge_management:
   hosts:
-    hetzner-knowledge:
+    de-fsn1-km:
       ansible_host: 10.0.254.11
       container_user: bmc
 
 monitoring_servers:
   hosts:
-    cube-monitor:
+    co-axm1-mon:
       ansible_host: 10.0.7.10
       container_user: bmc
-    hetzner-monitor:
+    de-fsn1-mon:
       ansible_host: 10.0.251.11
       container_user: bmc
 
-cube_server:
+site_co_axm1:
   hosts:
-    cube-hypervisor:
-    cube-bastion:
-    cube-vpn-gateway:
-    cube-registry:
-    cube-code:
-    cube-home-dns:
-    cube-vpn-dns:
-    cube-homelab-dns:
-    cube-automation:
-    cube-streaming:
-    cube-reverse-proxy:
-    cube-monitor:
+    co-axm1-hv-01:
+    co-axm1-bastion:
+    co-axm1-vpn-gw:
+    co-axm1-reg:
+    co-axm1-code:
+    co-axm1-dns-home:
+    co-axm1-dns-vpn:
+    co-axm1-dns-lab:
+    co-axm1-ci:
+    co-axm1-media:
+    co-axm1-proxy:
+    co-axm1-mon:
 
-hetzner_vps:
+site_de_fsn1:
   hosts:
-    hetzner-hypervisor:
-    hetzner-remote:
-    hetzner-vpn-gateway:
-    hetzner-vpn:
-    hetzner-security:
-    hetzner-reverse-proxy:
-    hetzner-knowledge:
-    hetzner-monitor:
+    de-fsn1-hv-01:
+    de-fsn1-remote:
+    de-fsn1-vpn-gw:
+    de-fsn1-vpn:
+    de-fsn1-sec:
+    de-fsn1-proxy:
+    de-fsn1-km:
+    de-fsn1-mon:
+
+onprem:
+  children:
+    site_co_axm1:
+
+cloud:
+  children:
+    site_de_fsn1:

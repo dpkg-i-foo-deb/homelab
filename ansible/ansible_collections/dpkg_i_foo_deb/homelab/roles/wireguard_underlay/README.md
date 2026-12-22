@@ -25,11 +25,11 @@ vault_wg_private_key: "<base64-private-key>"
 # Optional post-quantum preshared keys, keyed by peer inventory hostname:
 # On a spoke, key by the hub hostname:
 # vault_wg_preshared_keys:
-#   hetzner-hypervisor: "<base64-psk>"
+#   de-fsn1-hv-01: "<base64-psk>"
 #
 # On the hub, key by each spoke hostname:
 # vault_wg_preshared_keys:
-#   cube-hypervisor: "<base64-psk>"
+#   co-axm1-hv-01: "<base64-psk>"
 ```
 
 ### Generate Keys and Create Encrypted Vault Files
@@ -46,8 +46,8 @@ wg genpsk > psk
 Create the encrypted vault file for each host:
 
 ```bash
-ansible-vault create ansible/inventory/production/host_vars/hetzner-hypervisor/vault.yml
-ansible-vault create ansible/inventory/production/host_vars/cube-hypervisor/vault.yml
+ansible-vault create ansible/inventory/production/host_vars/de-fsn1-hv-01/vault.yml
+ansible-vault create ansible/inventory/production/host_vars/co-axm1-hv-01/vault.yml
 ```
 
 Copy each host's `publickey` into its `vars.yml` as `wg_public_key: "..."`, then securely delete any temporary plaintext key files.
@@ -62,6 +62,18 @@ Copy each host's `publickey` into its `vars.yml` as `wg_public_key: "..."`, then
 ```bash
 ansible-playbook --check --diff ansible/playbooks/wireguard_underlay.yml --ask-vault-pass
 ansible-playbook ansible/playbooks/wireguard_underlay.yml --ask-vault-pass
+```
+
+## Verification
+
+Read-only verification runs automatically after every apply (skipped in `--check` mode). To run only verification or skip it during maintenance:
+
+```bash
+# Run verification standalone
+ansible-playbook ansible/playbooks/wireguard_underlay.yml --tags verify --ask-vault-pass
+
+# Apply without running verification
+ansible-playbook ansible/playbooks/wireguard_underlay.yml --skip-tags verify --ask-vault-pass
 ```
 
 ## Troubleshooting Nested Tunnels

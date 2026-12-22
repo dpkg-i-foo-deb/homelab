@@ -1,5 +1,6 @@
 ---
 wg_role: hub
+ovn_az_name: de-fsn1
 wg_address: 10.250.0.1/24
 wg_endpoint: 46.224.174.85:51830
 wg_public_key: 'FWDJCHvWHk+jXN2kYyNKJDjZIXrmk2LZAFt0GmOtwyQ='

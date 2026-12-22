@@ -1,0 +1,304 @@
+---
+- name: Validate OVN-IC configuration and safety boundaries
+  ansible.builtin.assert:
+    that:
+      - ovn_az_name is defined
+      - ovn_az_name | trim | length > 0
+      - wg_address is defined
+      - ovn_ic_db_ip is defined
+      - ovn_ic_db_ip != '0.0.0.0'
+      - ovn_ic_db_ip != '46.224.174.85'
+      - ovn_ic_db_ip == hostvars[ovn_ic_db_host]['wg_address'].split('/')[0]
+      - ovn_ic_db_ip is match('^10\.250\.0\.[0-9]+$')
+      - (ovn_ic_nb_port | int) not in ovn_forbidden_ports
+      - (ovn_ic_sb_port | int) not in ovn_forbidden_ports
+      - (ovn_ic_nb_port | int) != (ovn_ic_sb_port | int)
+      - ovn_encap_type == 'geneve'
+    fail_msg: >-
+      Invalid OVN-IC configuration for {{ inventory_hostname }}. Ensure ovn_az_name is set,
+      ovn_ic_db_ip matches the hub wg-ovn IP (10.250.0.x, never 0.0.0.0 or public IP),
+      and IC ports do not collide with reserved host ports.
+
+- name: Check that WireGuard underlay interface carries expected IP
+  become: true
+  ansible.builtin.command:
+    argv:
+      - ip
+      - -4
+      - -o
+      - addr
+      - show
+      - dev
+      - "{{ ovn_underlay_interface }}"
+  register: ovn_ic_wg_addr
+  changed_when: false
+  check_mode: false
+
+- name: Fail fast if WireGuard underlay interface lacks expected IP
+  ansible.builtin.assert:
+    that:
+      - (wg_address.split('/')[0] + '/') in ovn_ic_wg_addr.stdout
+    fail_msg: >-
+      Interface {{ ovn_underlay_interface }} on {{ inventory_hostname }} does not have
+      {{ wg_address.split('/')[0] }} assigned. Bring up wg-ovn before applying OVN-IC.
+
+- name: Install OVS, OVN, and OVN-IC packages on AZ nodes
+  become: true
+  ansible.builtin.apt:
+    name: "{{ ovn_ic_az_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Install global OVN-IC database package on DB host
+  become: true
+  ansible.builtin.apt:
+    name: "{{ ovn_ic_db_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: inventory_hostname in groups[ovn_ic_db_group]
+
+- name: Ensure systemd drop-in directory exists for ovn-ic
+  become: true
+  ansible.builtin.file:
+    path: /etc/systemd/system/ovn-ic.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Install systemd ordering drop-in for ovn-ic
+  become: true
+  ansible.builtin.template:
+    src: wait-wg-ovn.conf.j2
+    dest: /etc/systemd/system/ovn-ic.service.d/wait-wg-ovn.conf
+    owner: root
+    group: root
+    mode: '0644'
+  notify:
+    - Reload systemd daemon
+    - Restart ovn-ic service
+
+- name: Render /etc/default/ovn-ic pointing strictly to wg-ovn IC-DBs
+  become: true
+  ansible.builtin.template:
+    src: ovn-ic.default.j2
+    dest: /etc/default/ovn-ic
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Restart ovn-ic service
+
+- name: Ensure systemd drop-in directories exist for OVN-IC database units
+  become: true
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ item }}.service.d"
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+  loop: "{{ ovn_ic_db_units }}"
+  when: inventory_hostname in groups[ovn_ic_db_group]
+
+- name: Install systemd ordering drop-ins for OVN-IC database units
+  become: true
+  ansible.builtin.template:
+    src: wait-wg-ovn.conf.j2
+    dest: "/etc/systemd/system/{{ item }}.service.d/wait-wg-ovn.conf"
+    owner: root
+    group: root
+    mode: '0644'
+  loop: "{{ ovn_ic_db_units }}"
+  when: inventory_hostname in groups[ovn_ic_db_group]
+  notify:
+    - Reload systemd daemon
+    - Restart ovn-ic-db service
+
+- name: Ensure core OVS and OVN local services are enabled and started
+  become: true
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop:
+    - openvswitch-switch
+    - ovn-central
+    - ovn-host
+  when: not ansible_check_mode
+
+- name: Ensure global OVN-IC database service is enabled and started
+  become: true
+  ansible.builtin.systemd_service:
+    name: ovn-ic-db
+    state: started
+    enabled: true
+  when:
+    - inventory_hostname in groups[ovn_ic_db_group]
+    - not ansible_check_mode
+
+- name: Flush handlers before configuring OVSDB connections
+  ansible.builtin.meta: flush_handlers
+
+- name: Read current OVN-IC NB database connection target
+  become: true
+  ansible.builtin.command:
+    argv:
+      - ovn-ic-nbctl
+      - get-connection
+  register: ovn_ic_nb_conn
+  changed_when: false
+  check_mode: false
+  when:
+    - inventory_hostname in groups[ovn_ic_db_group]
+    - not ansible_check_mode
+
+- name: Bind global OVN-IC NB database exclusively to wg-ovn IP
+  become: true
+  ansible.builtin.command:
+    argv:
+      - ovn-ic-nbctl
+      - set-connection
+      - "ptcp:{{ ovn_ic_nb_port }}:{{ ovn_ic_db_ip }}"
+  changed_when: true
+  when:
+    - inventory_hostname in groups[ovn_ic_db_group]
+    - not ansible_check_mode
+    - ("ptcp:" ~ ovn_ic_nb_port ~ ":" ~ ovn_ic_db_ip) not in ovn_ic_nb_conn.stdout_lines
+
+- name: Read current OVN-IC SB database connection target
+  become: true
+  ansible.builtin.command:
+    argv:
+      - ovn-ic-sbctl
+      - get-connection
+  register: ovn_ic_sb_conn
+  changed_when: false
+  check_mode: false
+  when:
+    - inventory_hostname in groups[ovn_ic_db_group]
+    - not ansible_check_mode
+
+- name: Bind global OVN-IC SB database exclusively to wg-ovn IP
+  become: true
+  ansible.builtin.command:
+    argv:
+      - ovn-ic-sbctl
+      - set-connection
+      - "ptcp:{{ ovn_ic_sb_port }}:{{ ovn_ic_db_ip }}"
+  changed_when: true
+  when:
+    - inventory_hostname in groups[ovn_ic_db_group]
+    - not ansible_check_mode
+    - ("ptcp:" ~ ovn_ic_sb_port ~ ":" ~ ovn_ic_db_ip) not in ovn_ic_sb_conn.stdout_lines
+
+- name: Read current OVS external_ids
+  become: true
+  ansible.builtin.command:
+    argv:
+      - ovs-vsctl
+      - get
+      - Open_vSwitch
+      - .
+      - external_ids
+  register: ovn_ic_ovs_ext_ids
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode
+
+- name: Configure OVS external_ids for Geneve over wg-ovn and OVN-IC gateway
+  become: true
+  ansible.builtin.command:
+    argv:
+      - ovs-vsctl
+      - set
+      - Open_vSwitch
+      - .
+      - "external_ids:{{ item.key }}={{ item.value }}"
+  loop:
+    - { key: 'ovn-remote', value: "{{ ovn_remote }}" }
+    - { key: 'ovn-encap-type', value: "{{ ovn_encap_type }}" }
+    - { key: 'ovn-encap-ip', value: "{{ wg_address.split('/')[0] }}" }
+    - { key: 'ovn-encap-csum', value: "{{ ovn_encap_csum | string | lower }}" }
+    - { key: 'ovn-is-interconn', value: 'true' }
+    - { key: 'system-id', value: "{{ inventory_hostname }}" }
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - (item.key ~ '="' ~ item.value ~ '"') not in ovn_ic_ovs_ext_ids.stdout
+    - (item.key ~ '=' ~ item.value) not in ovn_ic_ovs_ext_ids.stdout
+
+- name: Read current local OVN NB_Global name
+  become: true
+  ansible.builtin.command:
+    argv:
+      - ovn-nbctl
+      - --if-exists
+      - get
+      - NB_Global
+      - .
+      - name
+  register: ovn_ic_nb_name
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode
+
+- name: Set unique local OVN Availability Zone name
+  become: true
+  ansible.builtin.command:
+    argv:
+      - ovn-nbctl
+      - set
+      - NB_Global
+      - .
+      - "name={{ ovn_az_name }}"
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - ovn_ic_nb_name.stdout | trim | replace('"', '') != ovn_az_name
+
+- name: Read current local OVN NB_Global options
+  become: true
+  ansible.builtin.command:
+    argv:
+      - ovn-nbctl
+      - get
+      - NB_Global
+      - .
+      - options
+  register: ovn_ic_nb_options
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode
+
+- name: Enable automatic OVN-IC route advertisement and learning
+  become: true
+  ansible.builtin.command:
+    argv:
+      - ovn-nbctl
+      - set
+      - NB_Global
+      - .
+      - "options:{{ item.key }}={{ item.value }}"
+  loop:
+    - { key: 'ic-route-adv', value: 'true' }
+    - { key: 'ic-route-learn', value: 'true' }
+  changed_when: true
+  when:
+    - not ansible_check_mode
+    - (item.key ~ '="' ~ item.value ~ '"') not in ovn_ic_nb_options.stdout
+    - (item.key ~ '=' ~ item.value) not in ovn_ic_nb_options.stdout
+
+- name: Ensure ovn-ic daemon is enabled and started
+  become: true
+  ansible.builtin.systemd_service:
+    name: ovn-ic
+    state: started
+    enabled: true
+  when: not ansible_check_mode
+
+- name: Verify deployed OVN-IC runtime state
+  ansible.builtin.import_tasks: verify.yml
+  tags:
+    - verify
+  when: not ansible_check_mode

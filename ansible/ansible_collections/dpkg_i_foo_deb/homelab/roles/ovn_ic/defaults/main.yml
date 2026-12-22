@@ -1,0 +1,33 @@
+---
+ovn_ic_az_group: ovn_ic_az
+ovn_ic_db_group: ovn_ic_db
+ovn_ic_db_host: de-fsn1-hv-01
+ovn_ic_db_ip: 10.250.0.1
+ovn_ic_nb_port: 6645
+ovn_ic_sb_port: 6646
+ovn_encap_type: geneve
+ovn_encap_csum: true
+ovn_remote: unix:/run/ovn/ovnsb_db.sock
+ovn_local_nb_db: unix:/run/ovn/ovnnb_db.sock
+ovn_local_sb_db: unix:/run/ovn/ovnsb_db.sock
+ovn_underlay_interface: "{{ wg_interface | default('wg-ovn') }}"
+ovn_target_logical_mtu: 1360
+ovn_forbidden_ports:
+  - 80
+  - 443
+  - 51820
+  - 51821
+  - 51822
+  - 51823
+  - 51830
+ovn_ic_az_packages:
+  - openvswitch-switch
+  - ovn-host
+  - ovn-central
+  - ovn-ic
+ovn_ic_db_packages:
+  - ovn-ic-db
+ovn_ic_db_units:
+  - ovn-ic-db
+  - ovn-ovsdb-server-ic-nb
+  - ovn-ovsdb-server-ic-sb

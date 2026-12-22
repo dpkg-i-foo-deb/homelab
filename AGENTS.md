@@ -4,8 +4,8 @@ Lean, vendor-neutral context for AI coding agents working in this homelab reposi
 
 ## Overview
 Hybrid homelab Infrastructure-as-Code split across two independent **Incus** deployments:
-- **`cube-server`** (`192.168.8.10`, Incus remote `cube`, subnets `10.0.0.0/21` / `10.0.x.0/24`) — local workloads.
-- **`vps-hetzner`** (`46.224.174.85`, Incus remote `hetzner-vps`, subnets `10.0.251.0/22` / `10.0.25x.0/24`) — public-facing and cloud workloads.
+- **`co-axm1`** (`cube-server`, Armenia/Quindío CO, on-prem; hypervisor `co-axm1-hv-01` at `192.168.8.10`, Incus remote `cube`, subnets `10.0.0.0/21` / `10.0.x.0/24`) — local workloads.
+- **`de-fsn1`** (`vps-hetzner`, Falkenstein DE, cloud; hypervisor `de-fsn1-hv-01` at `46.224.174.85`, Incus remote `hetzner-vps`, subnets `10.0.251.0/22` / `10.0.25x.0/24`) — public-facing and cloud workloads.
 
 ## Repository Layout
 - `infra/environments/cube-server/` — OpenTofu (`.tofu`) config for local Incus networks, ACLs, storage, cloud-init, and system containers.
@@ -20,12 +20,14 @@ Hybrid homelab Infrastructure-as-Code split across two independent **Incus** dep
 3. **Prefer zero-reinstall, parallel migrations.** When changing networks or core services, stand up the new stack alongside existing bridges/services and migrate one low-risk container at a time.
 4. **Never commit plaintext secrets or unencrypted vault files.** Keep credentials in Ansible Vault / environment variables / CI secrets.
 5. **Do not modify unrelated dirty files** without asking (check `git status` first).
+6. **Check all existing port bindings before touching hypervisor ports.** Search all `type = "proxy"`, `listen`, `connect`, and service port definitions across `infra/` and `ansible/` (without truncating results) before choosing or changing any host-level port. Never assume a port range is free (e.g., `hetzner-hypervisor` already proxies `51820–51823/udp` to `vpn-gateway`).
 
 ## Key Conventions
 - **Ansible**: `ansible.cfg` configures `inventory = ansible/inventory`, `roles_path = ansible/roles:./`, and `collections_path = ansible/ansible_collections:./:/usr/share/ansible/collections`. Collections are listed in `requirements.yml`.
 - **OpenTofu**: Uses `lxc/incus` provider (`version = "1.0.2"`). Keep `cube-server` and `vps-hetzner` subnets non-overlapping. State lives on the bastion host (not accessible from `code-server`), so skip `tofu plan`/`apply` here.
 - **Networking**: When stacking OVN (Geneve) over WireGuard, account for encapsulation overhead (MTU ~1360 or lower) before migrating workloads.
 - **Linting**: Let `.ansible-lint` (`profile: production`, `strict: true`) enforce Ansible style rules rather than duplicating style checklists here.
+- **Ansible Verification Convention**: Roles managing critical infrastructure should include a read-only `tasks/verify.yml` imported from `tasks/main.yml` with `tags: [verify]` and `when: not ansible_check_mode` (runs automatically on every apply; run standalone via `--tags verify` or bypass via `--skip-tags verify`). Prefer native modules (`service_facts`, `stat`, `slurp`, `wait_for`, `setup` facts) over shelling out; when falling back to `ansible.builtin.command`, always use list-form `argv:`, `changed_when: false`, and `check_mode: false`. Put cross-host assertions in playbook `post_tasks:` (`run_once: true`) after all hosts converge.
 
 ## Validation Commands
 Run only the checks relevant to what you changed (do not apply live infra changes without explicit approval):

@@ -1,0 +1,3 @@
+# Managed by Ansible (dpkg_i_foo_deb.homelab.ovn_ic).
+# Do not edit manually; changes will be overwritten.
+OVN_CTL_OPTS="--ovn-ic-nb-db=tcp:{{ ovn_ic_db_ip }}:{{ ovn_ic_nb_port }} --ovn-ic-sb-db=tcp:{{ ovn_ic_db_ip }}:{{ ovn_ic_sb_port }} --ovn-northd-nb-db={{ ovn_local_nb_db }} --ovn-northd-sb-db={{ ovn_local_sb_db }}"

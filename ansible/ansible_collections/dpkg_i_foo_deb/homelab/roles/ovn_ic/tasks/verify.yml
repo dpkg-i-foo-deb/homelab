@@ -1,0 +1,158 @@
+---
+- name: Gather systemd service facts for OVN-IC verification
+  ansible.builtin.service_facts:
+
+- name: Verify core OVS and OVN services are enabled and running
+  ansible.builtin.assert:
+    that:
+      - "(item ~ '.service') in ansible_facts.services"
+      - "ansible_facts.services[item ~ '.service'].state == 'running'"
+      - "ansible_facts.services[item ~ '.service'].status == 'enabled'"
+    fail_msg: >-
+      Service {{ item }}.service is not enabled and running on {{ inventory_hostname }}.
+  loop:
+    - openvswitch-switch
+    - ovn-central
+    - ovn-host
+    - ovn-ic
+
+- name: Verify global OVN-IC database service is enabled and running
+  ansible.builtin.assert:
+    that:
+      - "'ovn-ic-db.service' in ansible_facts.services"
+      - "ansible_facts.services['ovn-ic-db.service'].state == 'running'"
+      - "ansible_facts.services['ovn-ic-db.service'].status == 'enabled'"
+    fail_msg: >-
+      Service ovn-ic-db.service is not enabled and running on {{ inventory_hostname }}.
+  when: inventory_hostname in groups[ovn_ic_db_group]
+
+- name: Verify OVN-IC NB and SB TCP ports are reachable on wg-ovn IP
+  ansible.builtin.wait_for:
+    host: "{{ ovn_ic_db_ip }}"
+    port: "{{ item }}"
+    timeout: 5
+    state: started
+  loop:
+    - "{{ ovn_ic_nb_port }}"
+    - "{{ ovn_ic_sb_port }}"
+
+- name: Inspect listening TCP sockets on OVN-IC DB host
+  become: true
+  ansible.builtin.command:
+    argv:
+      - ss
+      - -tlnH
+  register: ovn_ic_verify_sockets
+  changed_when: false
+  check_mode: false
+  when: inventory_hostname in groups[ovn_ic_db_group]
+
+- name: Verify OVSDB ports are not exposed on public or wildcard addresses
+  vars:
+    ovn_ic_forbidden_bind_re: >-
+      ^(0\.0\.0\.0|\*|\[::\]|{{ ansible_host | replace('.', '\.') }}):(6641|6642|{{ ovn_ic_nb_port }}|{{ ovn_ic_sb_port }})$
+  ansible.builtin.assert:
+    that:
+      - >-
+        (ovn_ic_verify_sockets.stdout_lines
+         | map('split')
+         | map('attribute', 3)
+         | select('match', ovn_ic_forbidden_bind_re)
+         | list
+         | length) == 0
+      - >-
+        (ovn_ic_verify_sockets.stdout_lines
+         | map('split')
+         | map('attribute', 3)
+         | select('equalto', ovn_ic_db_ip ~ ':' ~ ovn_ic_nb_port)
+         | list
+         | length) > 0
+      - >-
+        (ovn_ic_verify_sockets.stdout_lines
+         | map('split')
+         | map('attribute', 3)
+         | select('equalto', ovn_ic_db_ip ~ ':' ~ ovn_ic_sb_port)
+         | list
+         | length) > 0
+    fail_msg: >-
+      OVSDB socket binding check failed on {{ inventory_hostname }}. Expected
+      {{ ovn_ic_nb_port }}/{{ ovn_ic_sb_port }} bound strictly to {{ ovn_ic_db_ip }}
+      and no public/wildcard bindings for 6641, 6642, {{ ovn_ic_nb_port }}, or
+      {{ ovn_ic_sb_port }}.
+  when: inventory_hostname in groups[ovn_ic_db_group]
+
+- name: Read OVS external_ids for verification
+  become: true
+  ansible.builtin.command:
+    argv:
+      - ovs-vsctl
+      - get
+      - Open_vSwitch
+      - .
+      - external_ids
+  register: ovn_ic_verify_ovs_ids
+  changed_when: false
+  check_mode: false
+
+- name: Verify OVS external_ids match Geneve-over-wg-ovn settings
+  ansible.builtin.assert:
+    that:
+      - >-
+        (item.key ~ '="' ~ item.value ~ '"') in ovn_ic_verify_ovs_ids.stdout
+        or (item.key ~ '=' ~ item.value) in ovn_ic_verify_ovs_ids.stdout
+    fail_msg: >-
+      OVS external_ids on {{ inventory_hostname }} is missing {{ item.key }}={{ item.value }}.
+  loop:
+    - { key: 'ovn-remote', value: "{{ ovn_remote }}" }
+    - { key: 'ovn-encap-type', value: "{{ ovn_encap_type }}" }
+    - { key: 'ovn-encap-ip', value: "{{ wg_address.split('/')[0] }}" }
+    - { key: 'ovn-encap-csum', value: "{{ ovn_encap_csum | string | lower }}" }
+    - { key: 'ovn-is-interconn', value: 'true' }
+    - { key: 'system-id', value: "{{ inventory_hostname }}" }
+
+- name: Read local OVN NB_Global name for verification
+  become: true
+  ansible.builtin.command:
+    argv:
+      - ovn-nbctl
+      - --if-exists
+      - get
+      - NB_Global
+      - .
+      - name
+  register: ovn_ic_verify_nb_name
+  changed_when: false
+  check_mode: false
+
+- name: Verify local OVN Availability Zone name
+  ansible.builtin.assert:
+    that:
+      - ovn_ic_verify_nb_name.stdout | trim | replace('"', '') == ovn_az_name
+    fail_msg: >-
+      Expected NB_Global name {{ ovn_az_name }} on {{ inventory_hostname }}, got
+      {{ ovn_ic_verify_nb_name.stdout | trim }}.
+
+- name: Read local OVN NB_Global options for verification
+  become: true
+  ansible.builtin.command:
+    argv:
+      - ovn-nbctl
+      - get
+      - NB_Global
+      - .
+      - options
+  register: ovn_ic_verify_nb_options
+  changed_when: false
+  check_mode: false
+
+- name: Verify automatic OVN-IC route exchange flags are enabled
+  ansible.builtin.assert:
+    that:
+      - >-
+        (item.key ~ '="' ~ item.value ~ '"') in ovn_ic_verify_nb_options.stdout
+        or (item.key ~ '=' ~ item.value) in ovn_ic_verify_nb_options.stdout
+    fail_msg: >-
+      NB_Global options on {{ inventory_hostname }} is missing {{ item.key }}={{ item.value }}.
+  loop:
+    - { key: 'ic-route-adv', value: 'true' }
+    - { key: 'ic-route-learn', value: 'true' }

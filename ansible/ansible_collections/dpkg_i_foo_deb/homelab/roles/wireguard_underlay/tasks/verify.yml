@@ -1,0 +1,133 @@
+---
+- name: Gather systemd service facts for WireGuard underlay
+  ansible.builtin.service_facts:
+
+- name: Verify wg-quick service is enabled and running
+  ansible.builtin.assert:
+    that:
+      - "'wg-quick@' ~ wg_interface ~ '.service' in ansible_facts.services"
+      - "ansible_facts.services['wg-quick@' ~ wg_interface ~ '.service'].state == 'running'"
+      - "ansible_facts.services['wg-quick@' ~ wg_interface ~ '.service'].status == 'enabled'"
+    fail_msg: >-
+      Service wg-quick@{{ wg_interface }}.service is not enabled and running on
+      {{ inventory_hostname }}.
+
+- name: Stat WireGuard configuration file
+  become: true
+  ansible.builtin.stat:
+    path: "/etc/wireguard/{{ wg_interface }}.conf"
+  register: wg_verify_conf_stat
+
+- name: Verify WireGuard config ownership and strict permissions
+  ansible.builtin.assert:
+    that:
+      - wg_verify_conf_stat.stat.exists
+      - wg_verify_conf_stat.stat.pw_name == 'root'
+      - wg_verify_conf_stat.stat.gr_name == 'root'
+      - wg_verify_conf_stat.stat.mode == '0600'
+    fail_msg: >-
+      /etc/wireguard/{{ wg_interface }}.conf must exist with owner root:root and mode 0600.
+
+- name: Read runtime rp_filter value for WireGuard interface
+  ansible.builtin.slurp:
+    src: "/proc/sys/net/ipv4/conf/{{ wg_interface }}/rp_filter"
+  register: wg_verify_rp_filter
+
+- name: Verify loose reverse-path filtering on WireGuard interface
+  ansible.builtin.assert:
+    that:
+      - (wg_verify_rp_filter.content | b64decode | trim) == '2'
+    fail_msg: >-
+      Expected net.ipv4.conf.{{ wg_interface }}.rp_filter to be 2, got
+      {{ wg_verify_rp_filter.content | b64decode | trim }}.
+
+- name: Read runtime IPv4 forwarding value on hub
+  ansible.builtin.slurp:
+    src: /proc/sys/net/ipv4/ip_forward
+  register: wg_verify_ip_forward
+  when: wg_role == 'hub'
+
+- name: Verify IPv4 forwarding is enabled on hub
+  ansible.builtin.assert:
+    that:
+      - (wg_verify_ip_forward.content | b64decode | trim) == '1'
+    fail_msg: >-
+      Expected net.ipv4.ip_forward to be 1 on hub {{ inventory_hostname }}, got
+      {{ wg_verify_ip_forward.content | b64decode | trim }}.
+  when: wg_role == 'hub'
+
+- name: Refresh network facts for WireGuard interface verification
+  ansible.builtin.setup:
+    gather_subset:
+      - '!all'
+      - '!min'
+      - network
+
+- name: Compute normalized interface fact key
+  ansible.builtin.set_fact:
+    wg_verify_iface_fact: "{{ wg_interface | replace('-', '_') }}"
+
+- name: Verify WireGuard interface IPv4 address and MTU
+  ansible.builtin.assert:
+    that:
+      - wg_verify_iface_fact in ansible_facts
+      - ansible_facts[wg_verify_iface_fact].ipv4.address == wg_address.split('/')[0]
+      - (ansible_facts[wg_verify_iface_fact].mtu | int) == (wg_mtu | int)
+    fail_msg: >-
+      Interface {{ wg_interface }} (fact key {{ wg_verify_iface_fact }}) did not match
+      expected IP {{ wg_address.split('/')[0] }} and MTU {{ wg_mtu }}.
+
+- name: Inspect WireGuard peer handshake timestamps
+  become: true
+  ansible.builtin.command:
+    argv:
+      - wg
+      - show
+      - "{{ wg_interface }}"
+      - latest-handshakes
+  register: wg_verify_handshakes
+  changed_when: false
+  check_mode: false
+
+- name: Verify at least one active WireGuard handshake exists
+  ansible.builtin.assert:
+    that:
+      - wg_verify_handshakes.stdout_lines | length > 0
+      - >-
+        (wg_verify_handshakes.stdout_lines
+         | map('split', '\t')
+         | map('last')
+         | map('int')
+         | select('gt', 0)
+         | list
+         | length) > 0
+    fail_msg: >-
+      No active WireGuard handshake reported on {{ wg_interface }} for {{ inventory_hostname }}.
+
+- name: Test unfragmented full-MTU path from spoke to hub
+  ansible.builtin.command:
+    argv:
+      - ping
+      - -M
+      - do
+      - -s
+      - "{{ (wg_mtu | int) - 28 }}"
+      - -c
+      - '3'
+      - -W
+      - '5'
+      - "{{ hostvars[wg_hub_host]['wg_address'].split('/')[0] }}"
+  register: wg_verify_mtu_ping
+  changed_when: false
+  check_mode: false
+  when: wg_role == 'spoke'
+
+- name: Verify full-MTU DF ping had zero packet loss
+  ansible.builtin.assert:
+    that:
+      - wg_verify_mtu_ping.rc == 0
+      - "' 0% packet loss' in wg_verify_mtu_ping.stdout"
+    fail_msg: >-
+      Full-MTU DF ping ({{ (wg_mtu | int) - 28 }} payload / {{ wg_mtu }} MTU) to
+      {{ wg_hub_host }} failed: {{ wg_verify_mtu_ping.stdout }}
+  when: wg_role == 'spoke'

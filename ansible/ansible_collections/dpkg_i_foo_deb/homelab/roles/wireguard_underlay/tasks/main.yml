@@ -115,3 +115,9 @@
     sysctl_file: "{{ wg_sysctl_file }}"
     reload: true
   when: not ansible_check_mode
+
+- name: Verify deployed WireGuard underlay runtime state
+  ansible.builtin.import_tasks: verify.yml
+  tags:
+    - verify
+  when: not ansible_check_mode
