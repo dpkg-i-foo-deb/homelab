@@ -1,0 +1,11 @@
+resource "incus_network" "ovn_uplink" {
+  name = "ovn-uplink"
+  type = "bridge"
+
+  config = {
+    "ipv4.address"    = "10.240.0.1/24"
+    "ipv4.nat"        = true
+    "ipv4.ovn.ranges" = "10.240.0.10-10.240.0.250"
+    "ipv6.address"    = "none"
+  }
+}

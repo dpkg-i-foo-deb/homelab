@@ -20,9 +20,9 @@
 
 ## 4. Live Deployment & Verification (User-Operated)
 
-- [ ] 4.1 Confirm `wg-ovn` passes `ping -M do -s 1392 10.250.0.1` from `co-axm1-hv-01` and inspect the installed OS/systemd units (`ovn-ic`, `ovn-ic-db`, `ovn-ovsdb-server-ic-*`) on both hypervisors so unit drop-in names match the host OS.
-- [ ] 4.2 Run `ansible-playbook --check --diff ansible/playbooks/ovn_ic.yml --ask-vault-pass` and then apply `ansible/playbooks/ovn_ic.yml` to `de-fsn1-hv-01` and `co-axm1-hv-01`.
-- [ ] 4.3 Verify live state: (a) on `de-fsn1-hv-01`, `ss -tlnp | grep -E '664[1256]'` shows `6645`/`6646` bound ONLY to `10.250.0.1` (and `6641`/`6642` not on public IP), (b) `ovn-nbctl list NB_Global` shows `co-axm1` / `de-fsn1` with `ic-route-adv=true` and `ic-route-learn=true`, (c) `ovn-ic-sbctl show` shows both AZs and gateway chassis registered cleanly, and (d) Incus, existing bridges, `vpn-gateway` (`51820–51823/udp`), and `wg-ovn` (`51830/udp`) remain healthy.
+- [x] 4.1 Confirm `wg-ovn` passes `ping -M do -s 1392 10.250.0.1` from `co-axm1-hv-01` and inspect the installed OS/systemd units (`ovn-ic`, `ovn-ic-db`, `ovn-ovsdb-server-ic-*`) on both hypervisors so unit drop-in names match the host OS.
+- [x] 4.2 Run `ansible-playbook --check --diff ansible/playbooks/ovn_ic.yml --ask-vault-pass` and then apply `ansible/playbooks/ovn_ic.yml` to `de-fsn1-hv-01` and `co-axm1-hv-01`.
+- [x] 4.3 Verify live state: (a) on `de-fsn1-hv-01`, `ss -tlnp | grep -E '664[1256]'` shows `6645`/`6646` bound ONLY to `10.250.0.1` (and `6641`/`6642` not on public IP), (b) `ovn-nbctl list NB_Global` shows `co-axm1` / `de-fsn1` with `ic-route-adv=true` and `ic-route-learn=true`, (c) `ovn-ic-sbctl show` shows both AZs and gateway chassis registered cleanly, and (d) Incus, existing bridges, `vpn-gateway` (`51820–51823/udp`), and `wg-ovn` (`51830/udp`) remain healthy.
 
 ## Workflow follow-up
 

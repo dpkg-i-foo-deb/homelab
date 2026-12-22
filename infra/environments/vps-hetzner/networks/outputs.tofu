@@ -17,3 +17,8 @@ output "management" {
   value = incus_network.management
   description = "Network to manage all services"
 }
+
+output "ovn_uplink" {
+  value       = incus_network.ovn_uplink
+  description = "Dedicated parallel uplink bridge for OVN logical routers"
+}
