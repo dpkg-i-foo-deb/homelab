@@ -17,7 +17,7 @@
 ## 4. Static and Live Verification
 
 - [x] 4.1 Run `ansible-playbook --syntax-check ansible/playbooks/wireguard_underlay.yml ansible/playbooks/ovn_ic.yml` and `ansible-lint ansible/playbooks/wireguard_underlay.yml ansible/playbooks/ovn_ic.yml ansible/ansible_collections/dpkg_i_foo_deb/homelab/roles/wireguard_underlay/ ansible/ansible_collections/dpkg_i_foo_deb/homelab/roles/ovn_ic/` and confirm zero failures and zero warnings under strict production profile.
-- [ ] 4.2 User runs `ansible-playbook ansible/playbooks/wireguard_underlay.yml --tags verify --ask-vault-pass` and confirms `changed=0` and all WireGuard checks pass against live `wg-ovn`.
+- [x] 4.2 User runs `ansible-playbook ansible/playbooks/wireguard_underlay.yml --tags verify --ask-vault-pass` and confirms `changed=0` and all WireGuard checks pass against live `wg-ovn`.
 - [ ] 4.3 User runs `ansible-playbook ansible/playbooks/ovn_ic.yml --tags verify --ask-vault-pass` after applying `deploy-ovn-ic` and confirms `changed=0` and both AZs pass cross-host verification.
 
 ## Workflow follow-up

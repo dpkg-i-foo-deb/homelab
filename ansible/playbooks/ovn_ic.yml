@@ -24,10 +24,14 @@
     - name: Verify all Availability Zones and gateway chassis are registered
       ansible.builtin.assert:
         that:
-          - hostvars[item]['ovn_az_name'] in ovn_ic_verify_az_show.stdout
-          - item in ovn_ic_verify_az_show.stdout
+          - "('availability-zone ' ~ hostvars[item]['ovn_az_name']) in ovn_ic_verify_az_show.stdout"
+          - "('hostname: ' ~ hostvars[item]['ansible_hostname']) in ovn_ic_verify_az_show.stdout"
+          - "('ip: ' ~ hostvars[item]['wg_address'].split('/')[0]) in ovn_ic_verify_az_show.stdout"
+          - "'type: geneve' in ovn_ic_verify_az_show.stdout"
         fail_msg: >-
-          AZ {{ hostvars[item]['ovn_az_name'] }} / chassis {{ item }} not found in
+          AZ {{ hostvars[item]['ovn_az_name'] }} / host
+          {{ hostvars[item]['ansible_hostname'] }} / IP
+          {{ hostvars[item]['wg_address'].split('/')[0] }} not found in
           ovn-ic-sbctl show output: {{ ovn_ic_verify_az_show.stdout }}
       loop: "{{ groups[ovn_ic_az_group] }}"
       run_once: true
