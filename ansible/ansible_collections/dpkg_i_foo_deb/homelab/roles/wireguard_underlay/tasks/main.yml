@@ -1,0 +1,116 @@
+---
+- name: Validate WireGuard underlay host configuration
+  ansible.builtin.assert:
+    that:
+      - wg_role is defined
+      - wg_role in ['hub', 'spoke']
+      - wg_address is defined
+      - wg_address | length > 0
+      - (wg_port | int) != 51820
+      - (wg_port | int) > 0
+      - (wg_port | int) <= 65535
+      - wg_subnet is defined
+      - wg_subnet != '0.0.0.0/0'
+      - (wg_mtu | int) >= 1280
+      - (wg_mtu | int) <= 1420
+      - wg_hub_host in groups[wg_group_name]
+      - hostvars[wg_hub_host]['wg_endpoint'] is defined
+      - hostvars[wg_hub_host]['wg_endpoint'] | length > 0
+      - hostvars[wg_hub_host]['wg_public_key'] is defined
+      - hostvars[wg_hub_host]['wg_public_key'] | length > 0
+    fail_msg: >-
+      Invalid WireGuard underlay configuration for {{ inventory_hostname }}.
+      Check wg_role, wg_address, wg_port (must not be 51820), wg_subnet
+      (must not be 0.0.0.0/0), wg_mtu, and hub endpoint/public key vars.
+
+- name: Validate WireGuard private key is provided via Ansible Vault
+  ansible.builtin.assert:
+    that:
+      - vault_wg_private_key is defined
+      - vault_wg_private_key | trim | length > 0
+    fail_msg: >-
+      Missing vault_wg_private_key for {{ inventory_hostname }}.
+      Create ansible/inventory/production/host_vars/{{ inventory_hostname }}/vault.yml
+      with ansible-vault before applying this role.
+  no_log: true
+
+- name: Validate all spoke peer definitions on hub
+  ansible.builtin.assert:
+    that:
+      - hostvars[item]['wg_public_key'] is defined
+      - hostvars[item]['wg_public_key'] | trim | length > 0
+      - hostvars[item]['wg_address'] is defined
+      - hostvars[item]['wg_address'] | trim | length > 0
+    fail_msg: >-
+      Peer {{ item }} is missing wg_public_key or wg_address required by hub
+      {{ inventory_hostname }}.
+  loop: "{{ groups[wg_group_name] | reject('equalto', inventory_hostname) | list }}"
+  when: wg_role == 'hub'
+
+- name: Ensure wireguard-tools is installed
+  become: true
+  ansible.builtin.apt:
+    name: wireguard-tools
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Ensure /etc/wireguard directory exists with strict permissions
+  become: true
+  ansible.builtin.file:
+    path: /etc/wireguard
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Enable IPv4 forwarding on WireGuard hub
+  become: true
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: '1'
+    state: present
+    sysctl_file: "{{ wg_sysctl_file }}"
+    reload: true
+  when: wg_role == 'hub'
+
+- name: Configure loose reverse-path filtering globally for underlay routing
+  become: true
+  ansible.posix.sysctl:
+    name: "{{ item }}"
+    value: '2'
+    state: present
+    sysctl_file: "{{ wg_sysctl_file }}"
+    reload: true
+  loop:
+    - net.ipv4.conf.all.rp_filter
+    - net.ipv4.conf.default.rp_filter
+
+- name: Render WireGuard underlay configuration
+  become: true
+  ansible.builtin.template:
+    src: wg.conf.j2
+    dest: "/etc/wireguard/{{ wg_interface }}.conf"
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
+  notify: Sync WireGuard underlay configuration
+
+- name: Ensure WireGuard underlay service is enabled and started
+  become: true
+  ansible.builtin.systemd_service:
+    name: "wg-quick@{{ wg_interface }}"
+    state: started
+    enabled: true
+  when: not ansible_check_mode
+
+- name: Configure loose reverse-path filtering on WireGuard interface
+  become: true
+  ansible.posix.sysctl:
+    name: "net.ipv4.conf.{{ wg_interface }}.rp_filter"
+    value: '2'
+    state: present
+    sysctl_file: "{{ wg_sysctl_file }}"
+    reload: true
+  when: not ansible_check_mode

@@ -1,0 +1,9 @@
+---
+wg_interface: wg0
+wg_port: 51821
+wg_subnet: 10.250.0.0/24
+wg_mtu: 1420
+wg_keepalive: 25
+wg_hub_host: hetzner-hypervisor
+wg_group_name: wireguard_underlay
+wg_sysctl_file: /etc/sysctl.d/90-wireguard-underlay.conf

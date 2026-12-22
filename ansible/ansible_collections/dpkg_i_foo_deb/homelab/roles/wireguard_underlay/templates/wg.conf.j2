@@ -1,0 +1,35 @@
+# Managed by Ansible (dpkg_i_foo_deb.homelab.wireguard_underlay).
+# Do not edit manually; changes will be overwritten.
+[Interface]
+Address = {{ wg_address }}
+PrivateKey = {{ vault_wg_private_key }}
+{% if wg_role == 'hub' %}
+ListenPort = {{ wg_port }}
+{% endif %}
+MTU = {{ wg_mtu }}
+SaveConfig = false
+{% if wg_role == 'hub' %}
+{% for peer in groups[wg_group_name] | sort %}
+{% if peer != inventory_hostname %}
+
+# Peer: {{ peer }}
+[Peer]
+PublicKey = {{ hostvars[peer]['wg_public_key'] }}
+{% if vault_wg_preshared_keys is defined and peer in vault_wg_preshared_keys %}
+PresharedKey = {{ vault_wg_preshared_keys[peer] }}
+{% endif %}
+AllowedIPs = {{ hostvars[peer]['wg_address'].split('/')[0] }}/32
+{% endif %}
+{% endfor %}
+{% else %}
+
+# Hub: {{ wg_hub_host }}
+[Peer]
+PublicKey = {{ hostvars[wg_hub_host]['wg_public_key'] }}
+{% if vault_wg_preshared_keys is defined and wg_hub_host in vault_wg_preshared_keys %}
+PresharedKey = {{ vault_wg_preshared_keys[wg_hub_host] }}
+{% endif %}
+Endpoint = {{ hostvars[wg_hub_host]['wg_endpoint'] }}
+AllowedIPs = {{ wg_subnet }}
+PersistentKeepalive = {{ wg_keepalive }}
+{% endif %}

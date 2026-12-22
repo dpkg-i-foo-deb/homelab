@@ -6,6 +6,11 @@ hypervisors:
       ansible_host: 46.224.174.85
       container_user: 'bmc'
 
+wireguard_underlay:
+  hosts:
+    hetzner-hypervisor:
+    cube-hypervisor:
+
 bastions:
   hosts:
     cube-bastion:

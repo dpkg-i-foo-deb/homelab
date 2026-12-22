@@ -1,0 +1,6 @@
+---
+- name: Configure WireGuard underlay network
+  hosts: wireguard_underlay
+  gather_facts: true
+  roles:
+    - role: dpkg_i_foo_deb.homelab.wireguard_underlay

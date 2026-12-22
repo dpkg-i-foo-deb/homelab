@@ -1,0 +1,12 @@
+---
+- name: Sync WireGuard underlay configuration
+  become: true
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      if wg show "{{ wg_interface }}" >/dev/null 2>&1; then
+        wg syncconf "{{ wg_interface }}" <(wg-quick strip "{{ wg_interface }}")
+      fi
+    executable: /bin/bash
+  changed_when: true
+  when: not ansible_check_mode
