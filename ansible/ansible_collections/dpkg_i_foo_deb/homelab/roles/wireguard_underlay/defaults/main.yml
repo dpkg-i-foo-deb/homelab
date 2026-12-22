@@ -1,6 +1,6 @@
 ---
 wg_interface: wg0
-wg_port: 51821
+wg_port: 51830
 wg_subnet: 10.250.0.0/24
 wg_mtu: 1420
 wg_keepalive: 25

@@ -1,10 +1,10 @@
 # WireGuard Underlay Role
 
-Manages a single encrypted host-level WireGuard hub-and-spoke underlay (`wg-ovn` in production; role default `wg0`, `10.250.0.0/24`, UDP `51821`) designed to carry OVS/OVN Geneve tunnels without interfering with legacy `vpn-gateway` (`51820/udp`), existing Incus bridges, or out-of-band hypervisor access.
+Manages a single encrypted host-level WireGuard hub-and-spoke underlay (`wg-ovn` in production; role default `wg0`, `10.250.0.0/24`, UDP `51830`) designed to carry OVS/OVN Geneve tunnels without interfering with legacy `vpn-gateway` (`51820-51823/udp`), existing Incus bridges, or out-of-band hypervisor access.
 
 ## Key Tuning & Safety Defaults
 
-- **Port `51821/udp`**: Avoids colliding with the existing `vpn-gateway` proxy device on `0.0.0.0:51820`.
+- **Port `51830/udp`**: Avoids colliding with the existing `vpn-gateway` proxy devices on `0.0.0.0:51820-51823`.
 - **MTU `1420`**: Safe for IPv4/IPv6 over standard `1500` Ethernet paths, leaving headroom for downstream OVN Geneve overhead (`~58` bytes → target OVN logical MTU `1360`).
 - **Keepalive `25`**: Set on spoke peers targeting the hub so NAT mappings stay open.
 - **Routing**: `AllowedIPs` is strictly scoped to `10.250.0.0/24` (on spokes) and `<spoke_ip>/32` (on the hub); `0.0.0.0/0` is rejected by pre-flight assertions.

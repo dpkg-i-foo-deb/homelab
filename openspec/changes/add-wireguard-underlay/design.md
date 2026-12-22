@@ -5,7 +5,7 @@
 See [proposal.md](proposal.md) for motivation. Observed repository constraints that shape this design:
 
 - **Hypervisors**: `hetzner-hypervisor` (`46.224.174.85`, public IP) and `cube-hypervisor` (`192.168.8.10`, residential NAT).
-- **Port collision hazard discovered in repo**: `infra/environments/vps-hetzner/default/system-containers/vpn-gateway.tofu` lines 70–71 bind `udp:0.0.0.0:51820` on `hetzner-hypervisor` via an Incus proxy device to `10.0.252.20:51820`. The new host-level underlay **cannot** bind `51820/udp`.
+- **Port collision hazard discovered in repo**: `infra/environments/vps-hetzner/default/system-containers/vpn-gateway.tofu` lines 65–107 bind `udp:0.0.0.0:51820`, `51821`, `51822`, and `51823` on `hetzner-hypervisor` via Incus proxy devices (`wg_proxy`, `wg_mon`, `wg_mgmt`, `wg_admin`) to `10.0.252.20:51820-51823`. The new host-level underlay **cannot** bind any port in `51820–51823/udp`.
 - **Existing subnets**: `cube-server` uses `10.0.0.1/24`–`10.0.8.1/24` (plus LAN `192.168.8.0/24`); `vps-hetzner` uses `10.0.251.1/24`–`10.0.254.1/24`.
 - **Existing Ansible collection & tuning**: Roles live under `ansible/ansible_collections/dpkg_i_foo_deb/homelab/roles/`. `roles/incus_server/tasks/sysctl.yml` already sets `net.core.rmem_max` and `net.core.wmem_max` to `7500000` in `/etc/sysctl.d/99-network-tuning.conf`, and `roles/base/tasks/ip_forward.yml` sets `net.ipv4.ip_forward = 1` in `/etc/sysctl.d/net.conf`.
 - **Existing vars layout**: `ansible/playbooks/group_vars/all.yml` currently holds all vault secrets in one flat file; `ansible/inventory/production/` has no `group_vars/` or `host_vars/` yet.
@@ -30,10 +30,10 @@ See [proposal.md](proposal.md) for motivation. Observed repository constraints t
 
 ### 1. Topology, Port, and Subnet
 - **Hub-and-spoke** over interface `wg-ovn` (role default stays `wg0`, overridden in `group_vars/wireguard_underlay.yml` for clarity):
-  - `hetzner-hypervisor` — `wg_role: hub`, `10.250.0.1/24`, endpoint `46.224.174.85:51821`
+  - `hetzner-hypervisor` — `wg_role: hub`, `10.250.0.1/24`, endpoint `46.224.174.85:51830`
   - `cube-hypervisor` — `wg_role: spoke`, `10.250.0.2/24`, no inbound endpoint required
   - Future spokes — `10.250.0.3/24`, `10.250.0.4/24`, …
-- **UDP port `51821`**: Avoids colliding with the existing `vpn-gateway` proxy device on `0.0.0.0:51820`.
+- **UDP port `51830`**: Avoids colliding with all four existing `vpn-gateway` proxy devices on `0.0.0.0:51820-51823`.
 - **Subnet `10.250.0.0/24`**: Clean `/24` immediately adjacent to VPS ranges (`251–254`) with zero overlap with `cube-server` (`0–8`), `vps-hetzner` (`251–254`), or LAN (`192.168.8.0/24`).
 - **AllowedIPs scoping**:
   - On each **spoke**: the hub peer uses `AllowedIPs = 10.250.0.0/24` (reaches the hub and all other spokes via the hub without ever touching `0.0.0.0/0` or existing LAN/bridge routes).
@@ -93,7 +93,7 @@ Assuming a standard `1500`-byte physical underlay MTU:
 - **GRO / GSO offloading**: Keep NIC/tunnel defaults during underlay bring-up; document `ethtool -K wg-ovn gro off` as the first diagnostic toggle during the OVN Geneve load test if unexpected packet truncation/drops occur with nested UDP encapsulation.
 - **Firewall posture**:
   - Neither hypervisor currently runs a local host firewall (`nftables`/`ufw`); ingress on `hetzner-hypervisor` is controlled manually via the Hetzner Cloud Firewall.
-  - External underlay port: open **`51821/udp`** inbound manually in the Hetzner Cloud Firewall for `hetzner-hypervisor`.
+  - External underlay port: open **`51830/udp`** inbound manually in the Hetzner Cloud Firewall for `hetzner-hypervisor`.
   - Internal future ports: Geneve (`6081/udp`) and OVN-IC (`6645/tcp`, `6646/tcp`) MUST remain closed on the Hetzner Cloud Firewall — they travel strictly inside `wg-ovn`.
   - No host-level firewall rules are added by this role (and hub `wg-ovn → wg-ovn` forwarding works without extra rules when there is no local firewall).
 
@@ -103,7 +103,7 @@ Assuming a standard `1500`-byte physical underlay MTU:
 ## Risks / Trade-offs
 
 - **[Risk] Double-encapsulation PMTUD black holes** → Mitigation: Explicit `MTU = 1420` on `wg-ovn`, `ping -M do -s 1392` check as part of verification, and documented `1360` MTU + MSS clamping requirement for the upcoming OVN change.
-- **[Risk] Hetzner Cloud Firewall blocks `51821/udp`** → Mitigation: Explicit manual checklist step in `tasks.md` to open `51821/udp` inbound in the Hetzner Cloud Firewall before apply.
+- **[Risk] Hetzner Cloud Firewall blocks `51830/udp`** → Mitigation: Explicit manual checklist step in `tasks.md` to open `51830/udp` inbound in the Hetzner Cloud Firewall before apply.
 - **[Risk] Adding a spoke whose `vault.yml` isn't created yet breaks hub play** → Mitigation: Hub peer loop asserts every member of `wireguard_underlay` has a non-empty `wg_public_key`, failing cleanly before modifying live config.
 - **[Risk] Accidental secret leak in git or CI logs** → Mitigation: `no_log: true` on template task, mode `0600`, `vault.yml` encrypted via `ansible-vault`, and `vars.yml` strictly non-secret.
 - **[Risk] `cube-server` dynamic residential IP changes** → Mitigation: Hub does **not** pin a static `Endpoint` for spokes; WireGuard updates the spoke's roaming endpoint automatically on each authenticated packet kept alive by `PersistentKeepalive = 25`.
@@ -113,7 +113,7 @@ Assuming a standard `1500`-byte physical underlay MTU:
 1. User generates WireGuard keypairs on each host (or offline) and stores private keys (+ optional PSKs) in `ansible/inventory/production/host_vars/<host>/vault.yml` using `ansible-vault`, and public keys in `vars.yml`.
 2. Run `ansible-lint` and `ansible-playbook --syntax-check ansible/playbooks/wireguard_underlay.yml`.
 3. Run `ansible-playbook --check --diff ansible/playbooks/wireguard_underlay.yml` against `hetzner-hypervisor` and `cube-hypervisor` to inspect changes safely.
-4. Apply the playbook manually (after opening `51821/udp` inbound in the Hetzner Cloud Firewall for `hetzner-hypervisor`).
+4. Apply the playbook manually (after opening `51830/udp` inbound in the Hetzner Cloud Firewall for `hetzner-hypervisor`).
 5. Verify handshake (`wg show`), reachability (`ping 10.250.0.1` / `10.250.0.2`), and unfragmented MTU (`ping -M do -s 1392 10.250.0.1`).
-6. Confirm existing `vpn-gateway` (`51820/udp`), Incus bridges, and SSH/Incus API access remain unaffected.
+6. Confirm existing `vpn-gateway` (`51820-51823/udp`), Incus bridges, and SSH/Incus API access remain unaffected.
 7. **Rollback**: Stop and disable `wg-quick@wg-ovn` (`systemctl disable --now wg-quick@wg-ovn`) and remove `/etc/sysctl.d/90-wireguard-underlay.conf`. Zero impact on existing workloads or bridges.

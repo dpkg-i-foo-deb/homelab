@@ -6,7 +6,7 @@
       - wg_role in ['hub', 'spoke']
       - wg_address is defined
       - wg_address | length > 0
-      - (wg_port | int) != 51820
+      - (wg_port | int) not in [51820, 51821, 51822, 51823]
       - (wg_port | int) > 0
       - (wg_port | int) <= 65535
       - wg_subnet is defined
@@ -20,8 +20,9 @@
       - hostvars[wg_hub_host]['wg_public_key'] | length > 0
     fail_msg: >-
       Invalid WireGuard underlay configuration for {{ inventory_hostname }}.
-      Check wg_role, wg_address, wg_port (must not be 51820), wg_subnet
-      (must not be 0.0.0.0/0), wg_mtu, and hub endpoint/public key vars.
+      Check wg_role, wg_address, wg_port (must not collide with legacy
+      vpn-gateway ports 51820-51823), wg_subnet (must not be 0.0.0.0/0),
+      wg_mtu, and hub endpoint/public key vars.
 
 - name: Validate WireGuard private key is provided via Ansible Vault
   ansible.builtin.assert:

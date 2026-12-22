@@ -56,7 +56,7 @@ The WireGuard underlay SHALL operate strictly alongside existing homelab network
 
 #### Scenario: Non-conflicting UDP port and subnet
 - **WHEN** the underlay is deployed on `hetzner-hypervisor` and `cube-hypervisor`
-- **THEN** it binds UDP port `51821` (avoiding the existing `vpn-gateway` Incus proxy on `0.0.0.0:51820`) and uses `10.250.0.0/24` (non-overlapping with `10.0.0.0/21`–`10.0.8.0/24`, `10.0.251.0/24`–`10.0.254.0/24`, and `192.168.8.0/24`)
+- **THEN** it binds UDP port `51830` (avoiding the existing `vpn-gateway` Incus proxy devices on `0.0.0.0:51820-51823`) and uses `10.250.0.0/24` (non-overlapping with `10.0.0.0/21`–`10.0.8.0/24`, `10.0.251.0/24`–`10.0.254.0/24`, and `192.168.8.0/24`)
 
 #### Scenario: Scoped routing preserves default and management paths
 - **WHEN** the WireGuard interface is active on any node
