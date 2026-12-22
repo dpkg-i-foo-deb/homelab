@@ -17,7 +17,7 @@ resource "incus_network" "ovn_smoke" {
   config = {
     "network"      = module.networks.ovn_uplink.name
     "ipv4.address" = "10.242.2.1/24"
-    "ipv4.nat"     = false
+    "ipv4.nat"     = true
     "ipv6.address" = "none"
     "bridge.mtu"   = "1360"
   }
@@ -29,4 +29,12 @@ resource "incus_network_peer" "ovn_smoke_remote" {
   type               = "remote"
   target_integration = incus_network_integration.ovn_ic.name
   description        = "Remote OVN-IC peering across co-axm1 and de-fsn1"
+}
+
+resource "incus_network_peer" "management_remote" {
+  name               = "ovn-ic-peer"
+  network            = module.networks.management.name
+  type               = "remote"
+  target_integration = incus_network_integration.ovn_ic.name
+  description        = "Remote OVN-IC peering for management across co-axm1 and de-fsn1"
 }

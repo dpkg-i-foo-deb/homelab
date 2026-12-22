@@ -58,16 +58,6 @@ resource "incus_instance" "vpn_gateway" {
   }
 
   device {
-    name = "eth3"
-    type = "nic"
-    properties = {
-      network                  = var.management_net.name
-      "ipv4.address"           = "10.0.1.20"
-      "security.mac_filtering" = true
-    }
-  }
-
-  device {
     name = "eth4"
     type = "nic"
     properties = {

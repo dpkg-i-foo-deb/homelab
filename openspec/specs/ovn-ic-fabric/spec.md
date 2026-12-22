@@ -22,7 +22,11 @@ Each hypervisor SHALL configure OVS to encapsulate overlay traffic with Geneve o
 
 #### Scenario: OVS external IDs target the encrypted underlay
 - **WHEN** the OVN-IC configuration is applied to an AZ node
-- **THEN** OVS `external_ids` sets `ovn-remote=unix:/run/ovn/ovnsb_db.sock`, `ovn-encap-type=geneve`, `ovn-encap-ip=<wg-ovn-ip>`, `ovn-encap-csum=true`, and `ovn-is-interconn=true`
+- **THEN** OVS `external_ids` sets `ovn-remote=unix:/run/ovn/ovnsb_db.sock`, `ovn-encap-type=geneve`, `ovn-encap-ip=<wg-ovn-ip>`, `ovn-encap-csum=true`, `ovn-is-interconn=true`, and `system-id` matching `/etc/openvswitch/system-id.conf` before `ovn-host` and `ovn-ic` are started
+
+#### Scenario: Distribution-managed system-id prevents Encap ownership conflicts
+- **WHEN** the OVN-IC role runs or verifies a hypervisor node
+- **THEN** `/etc/openvswitch/system-id.conf` remains authoritative (never overridden with inventory names), `ovn-sbctl show` registers that `Chassis` with the node's `wg-ovn` IP, and `Encap(geneve, <wg-ovn-ip>)` is owned exclusively by that `system-id`
 
 #### Scenario: Pre-flight rejects missing wg-ovn address
 - **WHEN** the playbook runs on a host where `wg-ovn` is down or lacks its expected `10.250.0.x` address
@@ -47,7 +51,7 @@ OVN-IC services SHALL wait for `wg-quick@wg-ovn.service` on boot and recover aut
 
 #### Scenario: Ordering dependency on WireGuard underlay
 - **WHEN** a hypervisor reboots
-- **THEN** `ovn-ic` (and `ovn-ic-db` on `de-fsn1-hv-01`) waits for `wg-quick@wg-ovn.service` before starting and restarts automatically on failure
+- **THEN** `ovn-ic`, `ovn-controller` (and `ovn-ic-db` on `de-fsn1-hv-01`) wait for `wg-quick@wg-ovn.service` before starting and restart automatically on failure
 
 #### Scenario: Existing Incus and VPN services stay untouched
 - **WHEN** `deploy-ovn-ic` is applied to both hypervisors

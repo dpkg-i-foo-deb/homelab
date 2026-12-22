@@ -7,7 +7,7 @@ Configures independent per-site OVS + OVN control planes (`co-axm1`, `de-fsn1`) 
 - **Underlay-only exposure**: Local `NB`/`SB` databases remain on Unix sockets (`unix:/run/ovn/ovnnb_db.sock`, `unix:/run/ovn/ovnsb_db.sock`). Global `IC-NB` (`6645/tcp`) and `IC-SB` (`6646/tcp`) bind exclusively to `10.250.0.1` via `ptcp:<port>:10.250.0.1` (never `0.0.0.0` or the public IP).
 - **Geneve over `wg-ovn`**: Configures `ovn-encap-type=geneve`, `ovn-encap-ip=<wg-ovn-ip>`, `ovn-encap-csum=true`, and `ovn-is-interconn=true` before starting `ovn-host`/`ovn-controller`, while preserving Debian's `/etc/openvswitch/system-id.conf` as the authoritative `system-id` (reconciling `external_ids:system-id` to match it so chassis/encap ownership never drifts).
 - **Automatic route exchange**: Sets `NB_Global . name={{ ovn_az_name }}` with `options:ic-route-adv=true` and `options:ic-route-learn=true`.
-- **Reboot-safe ordering**: Installs systemd drop-ins (`wait-wg-ovn.conf`) on `ovn-ic` and OVN-IC DB units so they wait for `wg-quick@wg-ovn.service` and restart automatically on failure.
+- **Reboot-safe ordering**: Installs systemd drop-ins (`wait-wg-ovn.conf`) on `ovn-ic`, `ovn-controller`, and OVN-IC DB units so they wait for `wg-quick@wg-ovn.service` and restart automatically on failure.
 - **Incus untouched**: Does not modify Incus settings, existing bridges, `vpn-gateway` (`51820–51823/udp`), or `wg-ovn` (`51830/udp`).
 
 ## Verification Commands (Run After Apply)
