@@ -1,9 +1,3 @@
-resource "incus_server" "ovn" {
-  config = {
-    "network.ovn.northbound_connection" = "unix:/run/ovn/ovnnb_db.sock"
-  }
-}
-
 resource "incus_network_integration" "ovn_ic" {
   name        = "ovn-ic"
   type        = "ovn"
@@ -26,8 +20,6 @@ resource "incus_network" "ovn_smoke" {
     "ipv6.address" = "none"
     "bridge.mtu"   = "1360"
   }
-
-  depends_on = [incus_server.ovn]
 }
 
 resource "incus_network_peer" "ovn_smoke_remote" {

@@ -24,7 +24,7 @@ Hybrid homelab Infrastructure-as-Code split across two independent **Incus** dep
 
 ## Key Conventions
 - **Ansible**: `ansible.cfg` configures `inventory = ansible/inventory`, `roles_path = ansible/roles:./`, and `collections_path = ansible/ansible_collections:./:/usr/share/ansible/collections`. Collections are listed in `requirements.yml`.
-- **OpenTofu**: Uses `lxc/incus` provider (`version = "1.0.2"`). Keep `cube-server` and `vps-hetzner` subnets non-overlapping. State lives on the bastion host (not accessible from `code-server`), so skip `tofu plan`/`apply` here.
+- **OpenTofu**: Uses `lxc/incus` provider (`version = "1.2.1"`). Keep `cube-server` and `vps-hetzner` subnets non-overlapping. State lives on the bastion host (not accessible from `code-server`), so skip `tofu plan`/`apply` here.
 - **Networking**: When stacking OVN (Geneve) over WireGuard, account for encapsulation overhead (MTU ~1360 or lower) before migrating workloads.
 - **Linting**: Let `.ansible-lint` (`profile: production`, `strict: true`) enforce Ansible style rules rather than duplicating style checklists here.
 - **Ansible Verification Convention**: Roles managing critical infrastructure should include a read-only `tasks/verify.yml` imported from `tasks/main.yml` with `tags: [verify]` and `when: not ansible_check_mode` (runs automatically on every apply; run standalone via `--tags verify` or bypass via `--skip-tags verify`). Prefer native modules (`service_facts`, `stat`, `slurp`, `wait_for`, `setup` facts) over shelling out; when falling back to `ansible.builtin.command`, always use list-form `argv:`, `changed_when: false`, and `check_mode: false`. Put cross-host assertions in playbook `post_tasks:` (`run_once: true`) after all hosts converge.

@@ -29,14 +29,7 @@ See [proposal.md](proposal.md) for motivation. Verified prerequisites and constr
 ### 1. OpenTofu Resources Verified Against `lxc/incus` `v1.0.2`
 All four required resources are supported natively in `lxc/incus` `v1.0.2`:
 
-- **`incus_server`** — Manages only explicitly listed daemon config keys; removing the resource only unsets those keys and never touches the server or unmanaged settings:
-  ```hcl
-  resource "incus_server" "ovn" {
-    config = {
-      "network.ovn.northbound_connection" = "unix:/run/ovn/ovnnb_db.sock"
-    }
-  }
-  ```
+- **Local OVN northbound socket (no `incus_server` resource needed)**: Incus defaults `network.ovn.northbound_connection` to `"unix:/run/ovn/ovnnb_db.sock"` when unset. Declaring that default value via `incus_server` in `lxc/incus` `v1.0.2` fails at apply time (`element "network.ovn.northbound_connection" has vanished`) because Incus omits default-valued keys from its API response. Leaving it unset uses the local Unix socket cleanly without hitting the provider bug.
 - **`incus_network_integration`** — Global integration pointing strictly to `10.250.0.1` over `wg-ovn`:
   ```hcl
   resource "incus_network_integration" "ovn_ic" {
@@ -66,8 +59,8 @@ All four required resources are supported natively in `lxc/incus` `v1.0.2`:
 
 | Site | Network | Type | Subnet | Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| `co-axm1` | `ovn-uplink` | `bridge` | `10.240.0.1/24` | `ipv4.nat = true`, `ipv4.ovn.ranges = "10.240.0.10-10.240.0.250"`, `ipv6.address = "none"` |
-| `de-fsn1` | `ovn-uplink` | `bridge` | `10.241.0.1/24` | `ipv4.nat = true`, `ipv4.ovn.ranges = "10.241.0.10-10.241.0.250"`, `ipv6.address = "none"` |
+| `co-axm1` | `ovn-uplink` | `bridge` | `10.240.0.1/24` | `ipv4.nat = true`, `ipv4.dhcp = false`, `ipv4.ovn.ranges = "10.240.0.10-10.240.0.250"`, `ipv6.address = "none"` |
+| `de-fsn1` | `ovn-uplink` | `bridge` | `10.241.0.1/24` | `ipv4.nat = true`, `ipv4.dhcp = false`, `ipv4.ovn.ranges = "10.241.0.10-10.241.0.250"`, `ipv6.address = "none"` |
 | `co-axm1` | `ovn-smoke` | `ovn` | `10.242.1.1/24` | `network = ovn-uplink`, `bridge.mtu = "1360"`, `ipv6.address = "none"` |
 | `de-fsn1` | `ovn-smoke` | `ovn` | `10.242.2.1/24` | `network = ovn-uplink`, `bridge.mtu = "1360"`, `ipv6.address = "none"` |
 
@@ -75,10 +68,10 @@ Zero overlap with `cube-server` (`10.0.0–8.0/24`, `192.168.8.0/24`), `wg-ovn` 
 
 ### 3. Documented Incus + OVN-IC Quirks Handled by Design
 - **Quirk 1 — `bridge.mtu` default is `1442`**: Incus assumes a `1500`-byte physical underlay and defaults `type = "ovn"` networks to `bridge.mtu = 1442`. Over `wg-ovn` (`1420`), `1442` would exceed the tunnel after Geneve encapsulation (`~58B`) and silently drop large packets. Both `ovn-smoke` networks explicitly set **`"bridge.mtu" = "1360"`** (`1420 - 58 = 1362 → 1360`).
-- **Quirk 2 — Every OVN network requires an uplink parent with `ipv4.ovn.ranges`**: Each OVN logical router consumes 1 IP from its parent uplink's `ipv4.ovn.ranges`. Creating a dedicated `ovn-uplink` bridge per site avoids modifying any existing bridge and reserves `241` router IPs per site (`10–250`).
+- **Quirk 2 — Every OVN network requires an uplink parent with `ipv4.ovn.ranges` (and DHCPv4 disabled or non-overlapping `ipv4.dhcp.ranges`)**: Incus rejects `ipv4.ovn.ranges` when `ipv4.dhcp` is left at its `true` default without a non-overlapping `ipv4.dhcp.ranges`. Setting `"ipv4.dhcp" = false` on the dedicated `ovn-uplink` bridge avoids running dnsmasq where only OVN logical routers attach and reserves `241` router IPs per site (`10–250`).
 - **Quirk 3 — Transit Switch name matching (`ovn.transit.pattern`)**: Default Incus template is `ts-incus-{{ integrationName }}-{{ projectName }}-{{ networkName }}`. Keeping `integration = "ovn-ic"`, `project = "default"`, and `network = "ovn-smoke"` identical on both sites automatically aligns both sites on **`ts-incus-ovn-ic-default-ovn-smoke`** with zero custom Pongo2 templates needed.
 - **Quirk 4 — Silent OVN creation failure**: `incus network create --type=ovn` can report success even if OVN fails to bind a datapath or Transit Switch port. Verification **must** inspect `ovn-ic-nbctl show`, `ovn-nbctl show`, and actual ping/MTU traffic between disposable containers—never trust `tofu apply` exit code alone.
-- **Quirk 5 — `incus_network` dependency ordering**: Explicitly depend on `incus_server.ovn` (via `depends_on = [incus_server.ovn]`) so OpenTofu sets `network.ovn.northbound_connection` before creating `ovn-smoke`.
+- **Quirk 5 — `incus_server` strips default-valued keys**: Avoid setting `network.ovn.northbound_connection = "unix:/run/ovn/ovnnb_db.sock"` in `incus_server` on `lxc/incus` `v1.0.2`; Incus omits built-in defaults from API responses, triggering a provider inconsistent-result error.
 
 ### 4. File Placement Matching Repository Layout
 - `infra/environments/cube-server/ovn.tofu` & `infra/environments/vps-hetzner/ovn.tofu` — `incus_server.ovn`, `incus_network_integration.ovn_ic`, `incus_network.ovn_smoke`, `incus_network_peer.ovn_smoke_remote` (keeps OVN resources cleanly grouped and isolated from existing `networks/` modules!).
