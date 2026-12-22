@@ -17,6 +17,7 @@ resource "incus_network" "ovn_smoke" {
   config = {
     "network"      = module.networks.ovn_uplink.name
     "ipv4.address" = "10.242.1.1/24"
+    "ipv4.nat"     = false
     "ipv6.address" = "none"
     "bridge.mtu"   = "1360"
   }
