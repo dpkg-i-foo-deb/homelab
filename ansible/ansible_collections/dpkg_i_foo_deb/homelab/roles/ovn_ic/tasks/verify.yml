@@ -99,34 +99,17 @@
   vars:
     ovn_ic_forbidden_bind_re: >-
       ^(0\.0\.0\.0|\*|\[::\]|{{ ansible_host | replace('.', '\.') }}):(6641|6642|{{ ovn_ic_nb_port }}|{{ ovn_ic_sb_port }})$
+    ovn_ic_local_addrs: "{{ ovn_ic_verify_sockets.stdout_lines | map('split') | map(attribute=3) | list }}"
   ansible.builtin.assert:
     that:
-      - >-
-        (ovn_ic_verify_sockets.stdout_lines
-         | map('split')
-         | map('attribute', 3)
-         | select('match', ovn_ic_forbidden_bind_re)
-         | list
-         | length) == 0
-      - >-
-        (ovn_ic_verify_sockets.stdout_lines
-         | map('split')
-         | map('attribute', 3)
-         | select('equalto', ovn_ic_db_ip ~ ':' ~ ovn_ic_nb_port)
-         | list
-         | length) > 0
-      - >-
-        (ovn_ic_verify_sockets.stdout_lines
-         | map('split')
-         | map('attribute', 3)
-         | select('equalto', ovn_ic_db_ip ~ ':' ~ ovn_ic_sb_port)
-         | list
-         | length) > 0
+      - "(ovn_ic_local_addrs | select('match', ovn_ic_forbidden_bind_re) | list | length) == 0"
+      - "(ovn_ic_local_addrs | select('equalto', ovn_ic_db_ip ~ ':' ~ ovn_ic_nb_port) | list | length) > 0"
+      - "(ovn_ic_local_addrs | select('equalto', ovn_ic_db_ip ~ ':' ~ ovn_ic_sb_port) | list | length) > 0"
     fail_msg: >-
       OVSDB socket binding check failed on {{ inventory_hostname }}. Expected
       {{ ovn_ic_nb_port }}/{{ ovn_ic_sb_port }} bound strictly to {{ ovn_ic_db_ip }}
       and no public/wildcard bindings for 6641, 6642, {{ ovn_ic_nb_port }}, or
-      {{ ovn_ic_sb_port }}.
+      {{ ovn_ic_sb_port }}. Found: {{ ovn_ic_local_addrs }}
   when: inventory_hostname in groups[ovn_ic_db_group]
 
 - name: Read OVS external_ids for verification
