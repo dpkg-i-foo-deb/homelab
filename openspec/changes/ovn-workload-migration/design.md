@@ -21,6 +21,7 @@ See [proposal.md](proposal.md) for motivation. Observed repository state and ver
   - `co-axm1-vpn-gw` (`eth3`, `10.0.1.20`) and `de-fsn1-vpn-gw` (`eth3`, `10.0.251.20`). Both also attach to `transit` (`10.0.6.20` CO, `10.0.252.20` DE).
   - `de-fsn1-sec` is on `trusted` (`10.0.254.10`), not `management`.
 - **Test containers kept**: `ovn-test-co` and `ovn-test-de` remain on `ovn-smoke` for debugging until cleanup later.
+- **Session pause & handoff (`2026-12-22T23:09Z`)**: See [HANDOFF.md](HANDOFF.md). Cutover of both `de-fsn1` and `co-axm1` `management` is live and OpenTofu-reconciled, but `ovn-uplink` `scope link` breaks direct `192.168.8.0/24` (GL.iNet `192.168.8.1`) → `10.0.1.10` and legacy `reverse-proxy` → `management` reachability. Replacing `cube`'s `enp4s0` with `br0` (`type = "physical"` uplink) is **explicitly rejected** to keep `cube-server` LAN connectivity safe. Continuing from a session outside `code-server`.
 
 ## Goals / Non-Goals
 
