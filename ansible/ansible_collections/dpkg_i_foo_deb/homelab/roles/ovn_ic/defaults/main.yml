@@ -10,6 +10,7 @@ ovn_encap_csum: true
 ovn_remote: unix:/run/ovn/ovnsb_db.sock
 ovn_local_nb_db: unix:/run/ovn/ovnnb_db.sock
 ovn_local_sb_db: unix:/run/ovn/ovnsb_db.sock
+ovn_ic_system_id_file: /etc/openvswitch/system-id.conf
 ovn_underlay_interface: "{{ wg_interface | default('wg-ovn') }}"
 ovn_target_logical_mtu: 1360
 ovn_forbidden_ports:

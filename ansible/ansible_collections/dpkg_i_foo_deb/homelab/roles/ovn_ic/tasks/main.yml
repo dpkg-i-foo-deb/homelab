@@ -83,7 +83,6 @@
     - ovn-ic
     - ovn-controller
   notify:
-    - Reload systemd daemon
     - Restart ovn-controller service
     - Restart ovn-ic service
 
@@ -119,19 +118,18 @@
   loop: "{{ ovn_ic_db_units }}"
   when: inventory_hostname in groups[ovn_ic_db_group]
   notify:
-    - Reload systemd daemon
     - Restart ovn-ic-db service
 
-- name: Ensure core OVS and OVN local services are enabled and started
+- name: Ensure core OVS and OVN central services are enabled and started
   become: true
   ansible.builtin.systemd_service:
     name: "{{ item }}"
     state: started
     enabled: true
+    daemon_reload: true
   loop:
     - openvswitch-switch
     - ovn-central
-    - ovn-host
   when: not ansible_check_mode
 
 - name: Ensure global OVN-IC database service is enabled and started
@@ -140,12 +138,10 @@
     name: ovn-ic-db
     state: started
     enabled: true
+    daemon_reload: true
   when:
     - inventory_hostname in groups[ovn_ic_db_group]
     - not ansible_check_mode
-
-- name: Flush handlers before configuring OVSDB connections
-  ansible.builtin.meta: flush_handlers
 
 - name: Read current OVN-IC NB database connection target
   become: true
@@ -199,6 +195,27 @@
     - not ansible_check_mode
     - ("ptcp:" ~ ovn_ic_sb_port ~ ":" ~ ovn_ic_db_ip) not in ovn_ic_sb_conn.stdout_lines
 
+- name: Read distribution-managed OVS system-id file
+  become: true
+  ansible.builtin.slurp:
+    src: "{{ ovn_ic_system_id_file }}"
+  register: ovn_ic_system_id_raw
+  when: not ansible_check_mode
+
+- name: Record distribution-managed OVS system-id fact
+  ansible.builtin.set_fact:
+    ovn_ic_system_id: "{{ ovn_ic_system_id_raw.content | b64decode | trim }}"
+  when: not ansible_check_mode
+
+- name: Verify distribution-managed OVS system-id is non-empty
+  ansible.builtin.assert:
+    that:
+      - ovn_ic_system_id | length > 0
+    fail_msg: >-
+      Expected {{ ovn_ic_system_id_file }} on {{ inventory_hostname }} to contain
+      a non-empty OVS system-id.
+  when: not ansible_check_mode
+
 - name: Read current OVS external_ids
   become: true
   ansible.builtin.command:
@@ -228,7 +245,7 @@
     - { key: 'ovn-encap-ip', value: "{{ wg_address.split('/')[0] }}" }
     - { key: 'ovn-encap-csum', value: "{{ ovn_encap_csum | string | lower }}" }
     - { key: 'ovn-is-interconn', value: 'true' }
-    - { key: 'system-id', value: "{{ inventory_hostname }}" }
+    - { key: 'system-id', value: "{{ ovn_ic_system_id }}" }
   changed_when: true
   notify:
     - Restart ovn-controller service
@@ -299,12 +316,16 @@
     - (item.key ~ '="' ~ item.value ~ '"') not in ovn_ic_nb_options.stdout
     - (item.key ~ '=' ~ item.value) not in ovn_ic_nb_options.stdout
 
-- name: Ensure ovn-ic daemon is enabled and started
+- name: Ensure ovn-host and ovn-ic daemons are enabled and started
   become: true
   ansible.builtin.systemd_service:
-    name: ovn-ic
+    name: "{{ item }}"
     state: started
     enabled: true
+    daemon_reload: true
+  loop:
+    - ovn-host
+    - ovn-ic
   when: not ansible_check_mode
 
 - name: Flush handlers before runtime verification

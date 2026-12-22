@@ -1,14 +1,10 @@
 ---
-- name: Reload systemd daemon
-  become: true
-  ansible.builtin.systemd_service:
-    daemon_reload: true
-
 - name: Restart ovn-ic-db service
   become: true
   ansible.builtin.systemd_service:
     name: ovn-ic-db
     state: restarted
+    daemon_reload: true
   when:
     - inventory_hostname in groups[ovn_ic_db_group]
     - not ansible_check_mode
@@ -18,6 +14,7 @@
   ansible.builtin.systemd_service:
     name: ovn-controller
     state: restarted
+    daemon_reload: true
   when: not ansible_check_mode
 
 - name: Restart ovn-ic service
@@ -25,4 +22,5 @@
   ansible.builtin.systemd_service:
     name: ovn-ic
     state: restarted
+    daemon_reload: true
   when: not ansible_check_mode

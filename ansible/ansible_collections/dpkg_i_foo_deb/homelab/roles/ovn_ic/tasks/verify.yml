@@ -114,6 +114,16 @@
       {{ ovn_ic_sb_port }}. Found: {{ ovn_ic_local_addrs }}
   when: inventory_hostname in groups[ovn_ic_db_group]
 
+- name: Read distribution-managed OVS system-id file for verification
+  become: true
+  ansible.builtin.slurp:
+    src: "{{ ovn_ic_system_id_file }}"
+  register: ovn_ic_verify_system_id_raw
+
+- name: Record expected distribution-managed OVS system-id for verification
+  ansible.builtin.set_fact:
+    ovn_ic_verify_system_id: "{{ ovn_ic_verify_system_id_raw.content | b64decode | trim }}"
+
 - name: Read OVS external_ids for verification
   become: true
   ansible.builtin.command:
@@ -141,7 +151,7 @@
     - { key: 'ovn-encap-ip', value: "{{ wg_address.split('/')[0] }}" }
     - { key: 'ovn-encap-csum', value: "{{ ovn_encap_csum | string | lower }}" }
     - { key: 'ovn-is-interconn', value: 'true' }
-    - { key: 'system-id', value: "{{ inventory_hostname }}" }
+    - { key: 'system-id', value: "{{ ovn_ic_verify_system_id }}" }
 
 - name: Read local OVN NB_Global name for verification
   become: true
@@ -203,9 +213,34 @@
 - name: Verify ovn-controller registered expected system-id and Geneve IP in SB DB
   ansible.builtin.assert:
     that:
-      - "('Chassis \"' ~ inventory_hostname ~ '\"') in ovn_ic_verify_sb_show.stdout"
+      - "('Chassis \"' ~ ovn_ic_verify_system_id ~ '\"') in ovn_ic_verify_sb_show.stdout"
       - "('ip: \"' ~ wg_address.split('/')[0] ~ '\"') in ovn_ic_verify_sb_show.stdout"
     fail_msg: >-
-      Expected ovn-controller to register Chassis "{{ inventory_hostname }}" with
+      Expected ovn-controller to register Chassis "{{ ovn_ic_verify_system_id }}" with
       encap IP "{{ wg_address.split('/')[0] }}" in local SB DB (stale system-id or
       ovn-controller not restarted?). Output: {{ ovn_ic_verify_sb_show.stdout }}
+
+- name: Read Encap chassis ownership for local Geneve underlay IP
+  become: true
+  ansible.builtin.command:
+    argv:
+      - ovn-sbctl
+      - --bare
+      - --columns=chassis_name
+      - find
+      - Encap
+      - "type={{ ovn_encap_type }}"
+      - "ip={{ wg_address.split('/')[0] }}"
+  register: ovn_ic_verify_encap_owner
+  changed_when: false
+  check_mode: false
+
+- name: Verify local Encap IP is owned by this host's system-id chassis
+  ansible.builtin.assert:
+    that:
+      - ovn_ic_verify_encap_owner.stdout | trim == ovn_ic_verify_system_id
+    fail_msg: >-
+      Encap ({{ ovn_encap_type }}, {{ wg_address.split('/')[0] }}) on
+      {{ inventory_hostname }} is owned by chassis
+      "{{ ovn_ic_verify_encap_owner.stdout | trim }}", expected
+      "{{ ovn_ic_verify_system_id }}" (from {{ ovn_ic_system_id_file }}).
