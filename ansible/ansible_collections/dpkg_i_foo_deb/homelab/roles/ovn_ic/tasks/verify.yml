@@ -9,6 +9,7 @@
     - openvswitch-switch
     - ovn-central
     - ovn-host
+    - ovn-controller
     - ovn-ic
   register: ovn_ic_verify_core_active
   changed_when: false
@@ -24,6 +25,7 @@
     - openvswitch-switch
     - ovn-central
     - ovn-host
+    - ovn-controller
     - ovn-ic
   register: ovn_ic_verify_core_enabled
   changed_when: false
@@ -187,3 +189,23 @@
   loop:
     - { key: 'ic-route-adv', value: 'true' }
     - { key: 'ic-route-learn', value: 'true' }
+
+- name: Read local OVN Southbound chassis registration
+  become: true
+  ansible.builtin.command:
+    argv:
+      - ovn-sbctl
+      - show
+  register: ovn_ic_verify_sb_show
+  changed_when: false
+  check_mode: false
+
+- name: Verify ovn-controller registered expected system-id and Geneve IP in SB DB
+  ansible.builtin.assert:
+    that:
+      - "('Chassis \"' ~ inventory_hostname ~ '\"') in ovn_ic_verify_sb_show.stdout"
+      - "('ip: \"' ~ wg_address.split('/')[0] ~ '\"') in ovn_ic_verify_sb_show.stdout"
+    fail_msg: >-
+      Expected ovn-controller to register Chassis "{{ inventory_hostname }}" with
+      encap IP "{{ wg_address.split('/')[0] }}" in local SB DB (stale system-id or
+      ovn-controller not restarted?). Output: {{ ovn_ic_verify_sb_show.stdout }}

@@ -59,25 +59,32 @@
     cache_valid_time: 3600
   when: inventory_hostname in groups[ovn_ic_db_group]
 
-- name: Ensure systemd drop-in directory exists for ovn-ic
+- name: Ensure systemd drop-in directories exist for ovn-ic and ovn-controller
   become: true
   ansible.builtin.file:
-    path: /etc/systemd/system/ovn-ic.service.d
+    path: "/etc/systemd/system/{{ item }}.service.d"
     state: directory
     owner: root
     group: root
     mode: '0755'
+  loop:
+    - ovn-ic
+    - ovn-controller
 
-- name: Install systemd ordering drop-in for ovn-ic
+- name: Install systemd ordering drop-ins for ovn-ic and ovn-controller
   become: true
   ansible.builtin.template:
     src: wait-wg-ovn.conf.j2
-    dest: /etc/systemd/system/ovn-ic.service.d/wait-wg-ovn.conf
+    dest: "/etc/systemd/system/{{ item }}.service.d/wait-wg-ovn.conf"
     owner: root
     group: root
     mode: '0644'
+  loop:
+    - ovn-ic
+    - ovn-controller
   notify:
     - Reload systemd daemon
+    - Restart ovn-controller service
     - Restart ovn-ic service
 
 - name: Render /etc/default/ovn-ic pointing strictly to wg-ovn IC-DBs
@@ -223,6 +230,9 @@
     - { key: 'ovn-is-interconn', value: 'true' }
     - { key: 'system-id', value: "{{ inventory_hostname }}" }
   changed_when: true
+  notify:
+    - Restart ovn-controller service
+    - Restart ovn-ic service
   when:
     - not ansible_check_mode
     - (item.key ~ '="' ~ item.value ~ '"') not in ovn_ic_ovs_ext_ids.stdout
@@ -296,6 +306,9 @@
     state: started
     enabled: true
   when: not ansible_check_mode
+
+- name: Flush handlers before runtime verification
+  ansible.builtin.meta: flush_handlers
 
 - name: Verify deployed OVN-IC runtime state
   ansible.builtin.import_tasks: verify.yml
