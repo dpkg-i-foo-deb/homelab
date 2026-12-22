@@ -1,7 +1,4 @@
 ---
-- name: Gather systemd service facts for WireGuard underlay
-  ansible.builtin.service_facts:
-
 - name: Check wg-quick service active state via systemctl
   ansible.builtin.command:
     argv:
@@ -12,16 +9,25 @@
   changed_when: false
   check_mode: false
 
+- name: Check wg-quick service enabled state via systemctl
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - is-enabled
+      - "wg-quick@{{ wg_interface }}.service"
+  register: wg_verify_service_enabled
+  changed_when: false
+  check_mode: false
+
 - name: Verify wg-quick service is enabled and active
   ansible.builtin.assert:
     that:
-      - "'wg-quick@' ~ wg_interface ~ '.service' in ansible_facts.services"
-      - "ansible_facts.services['wg-quick@' ~ wg_interface ~ '.service'].status == 'enabled'"
       - wg_verify_service_active.stdout | trim == 'active'
+      - wg_verify_service_enabled.stdout | trim == 'enabled'
     fail_msg: >-
       Service wg-quick@{{ wg_interface }}.service is not enabled and active on
       {{ inventory_hostname }} (active={{ wg_verify_service_active.stdout | trim }},
-      status={{ ansible_facts.services['wg-quick@' ~ wg_interface ~ '.service'].status | default('missing') }}).
+      enabled={{ wg_verify_service_enabled.stdout | trim }}).
 
 - name: Stat WireGuard configuration file
   become: true

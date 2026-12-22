@@ -1,7 +1,4 @@
 ---
-- name: Gather systemd service facts for OVN-IC verification
-  ansible.builtin.service_facts:
-
 - name: Check core OVS and OVN service active states via systemctl
   ansible.builtin.command:
     argv:
@@ -17,19 +14,32 @@
   changed_when: false
   check_mode: false
 
+- name: Check core OVS and OVN service enabled states via systemctl
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - is-enabled
+      - "{{ item }}.service"
+  loop:
+    - openvswitch-switch
+    - ovn-central
+    - ovn-host
+    - ovn-ic
+  register: ovn_ic_verify_core_enabled
+  changed_when: false
+  check_mode: false
+
 - name: Verify core OVS and OVN services are enabled and active
   ansible.builtin.assert:
     that:
-      - "(item.item ~ '.service') in ansible_facts.services"
-      - "ansible_facts.services[item.item ~ '.service'].status == 'enabled'"
-      - item.stdout | trim == 'active'
+      - item.0.stdout | trim == 'active'
+      - item.1.stdout | trim in ['enabled', 'enabled-runtime', 'static']
     fail_msg: >-
-      Service {{ item.item }}.service is not enabled and active on {{ inventory_hostname }}
-      (active={{ item.stdout | trim }},
-      status={{ ansible_facts.services[item.item ~ '.service'].status | default('missing') }}).
-  loop: "{{ ovn_ic_verify_core_active.results }}"
+      Service {{ item.0.item }}.service is not enabled and active on {{ inventory_hostname }}
+      (active={{ item.0.stdout | trim }}, enabled={{ item.1.stdout | trim }}).
+  loop: "{{ ovn_ic_verify_core_active.results | zip(ovn_ic_verify_core_enabled.results) | list }}"
   loop_control:
-    label: "{{ item.item }}"
+    label: "{{ item.0.item }}"
 
 - name: Check global OVN-IC database service active state via systemctl
   ansible.builtin.command:
@@ -42,16 +52,26 @@
   check_mode: false
   when: inventory_hostname in groups[ovn_ic_db_group]
 
+- name: Check global OVN-IC database service enabled state via systemctl
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - is-enabled
+      - ovn-ic-db.service
+  register: ovn_ic_verify_db_enabled
+  changed_when: false
+  check_mode: false
+  when: inventory_hostname in groups[ovn_ic_db_group]
+
 - name: Verify global OVN-IC database service is enabled and active
   ansible.builtin.assert:
     that:
-      - "'ovn-ic-db.service' in ansible_facts.services"
-      - "ansible_facts.services['ovn-ic-db.service'].status == 'enabled'"
       - ovn_ic_verify_db_active.stdout | trim == 'active'
+      - ovn_ic_verify_db_enabled.stdout | trim in ['enabled', 'enabled-runtime', 'static']
     fail_msg: >-
       Service ovn-ic-db.service is not enabled and active on {{ inventory_hostname }}
       (active={{ ovn_ic_verify_db_active.stdout | trim }},
-      status={{ ansible_facts.services['ovn-ic-db.service'].status | default('missing') }}).
+      enabled={{ ovn_ic_verify_db_enabled.stdout | trim }}).
   when: inventory_hostname in groups[ovn_ic_db_group]
 
 - name: Verify OVN-IC NB and SB TCP ports are reachable on wg-ovn IP
