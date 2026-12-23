@@ -106,9 +106,19 @@
             # KC_BOOTSTRAP_ADMIN_USERNAME
             # KC_BOOTSTRAP_ADMIN_PASSWORD
 
-    - name: Wait a minute for Keycloak to initialize
-      ansible.builtin.pause:
-        seconds: 60
+    - name: Wait for Keycloak OIDC endpoint to become ready
+      ansible.builtin.uri:
+        url: 'https://{{ auth_host }}.{{ internet_host }}/realms/master/.well-known/openid-configuration'
+        method: GET
+        status_code: 200
+        timeout: 10
+        return_content: false
+      register: keycloak_ready
+      until: keycloak_ready.status == 200
+      retries: 60
+      delay: 5
+      changed_when: false
+      check_mode: false
 
     - name: Ensure homelab Keycloak realm is configured
       middleware_automation.keycloak.keycloak_realm:
