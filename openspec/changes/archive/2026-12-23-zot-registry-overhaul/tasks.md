@@ -42,10 +42,10 @@
 
 ## 4. Validation, Living Documentation & Archive
 
-- [ ] 4.1 Run `ansible-lint --offline ansible/playbooks/` and `ansible-playbook --syntax-check` on all touched playbooks, then apply & run `--tags verify` fleet-wide.
+- [x] 4.1 Run `ansible-lint --offline ansible/playbooks/` and `ansible-playbook --syntax-check` on all touched playbooks, then apply & run `--tags verify` fleet-wide *(confirmed passing by user on bastion; `scripts/check_registry_refs.sh` passes)*.
 - [x] 4.2 Update `README.md` (remove the `:5000` note in Section 2 and align any Zot descriptions/diagrams).
 - [x] 4.3 Add reusable helper `scripts/check_registry_refs.sh` to enforce canonical `registry.baremetalcloud.org` references (no `:5000` / `:443`).
-- [ ] 4.4 Sync `zot-registry` into `openspec/specs/zot-registry/spec.md`, archive `zot-registry-overhaul`, and mark both Zot tasks done in `openspec/ROADMAP.md`.
+- [x] 4.4 Sync `zot-registry` into `openspec/specs/zot-registry/spec.md`, archive `zot-registry-overhaul`, and mark both Zot tasks done in `openspec/ROADMAP.md`.
 
 ## 5. Keycloak OIDC Activation (Final Step — After 2.2 & Audits)
 
