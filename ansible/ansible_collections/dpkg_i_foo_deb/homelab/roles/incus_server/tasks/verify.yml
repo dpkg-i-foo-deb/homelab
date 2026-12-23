@@ -144,6 +144,7 @@
   vars:
     incus_oob_verify_nm_warning_terms:
       - "{{ incus_oob_nm_dropin_path | basename | regex_escape }}"
+      - "connection-ethernet-oob-primary"
       - "connection-ethernet-oob-resilience"
       - "autoconnect-retries-default"
       - "no-auto-default"
@@ -166,3 +167,25 @@
       NetworkManager reported warning(s) for {{ incus_oob_nm_dropin_path }} on
       {{ inventory_hostname }}: {{ incus_oob_verify_nm_warnings }}.
   when: incus_oob_verify_nm_active | bool
+
+- name: Refresh network facts for primary default-route verification
+  ansible.builtin.setup:
+    gather_subset:
+      - '!all'
+      - '!min'
+      - network
+  when:
+    - incus_oob_verify_nm_active | bool
+    - incus_oob_primary_interfaces | length > 0
+
+- name: Verify default IPv4 route uses a declared primary uplink interface
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.default_ipv4.interface in incus_oob_primary_interfaces
+    fail_msg: >-
+      Default IPv4 route on {{ inventory_hostname }} uses
+      {{ ansible_facts.default_ipv4.interface | default('none') }} instead of
+      one of {{ incus_oob_primary_interfaces }}.
+  when:
+    - incus_oob_verify_nm_active | bool
+    - incus_oob_primary_interfaces | length > 0

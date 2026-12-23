@@ -13,3 +13,7 @@ incus_oob_nm_exclude_patterns:
   - ovn-*
   - wg-*
 incus_oob_physical_iface_regex: '^(enp|eno|ens|enx|eth|usb)'
+# Primary uplink NICs pinned to a low route metric so rescue USB/secondary
+# Ethernet (ipv4.route-metric=600) never wins the default route.
+incus_oob_primary_interfaces: []
+incus_oob_primary_route_metric: 100
