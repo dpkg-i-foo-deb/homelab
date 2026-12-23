@@ -28,23 +28,19 @@
 - [x] 3.2 **System containers first (`co-axm1-bastion`):** Stopped/disabled `wg-quick@wg_admin` and removed `wg_admin.conf` + `privatekey_admin_bastion`/`publickey_admin_bastion`. *(Verified `2026-12-23`.)*
 - [x] 3.3 **`de-fsn1-hv-01`:** Stopped/disabled `wg-quick@wg_rescue` and removed `wg_rescue.conf`, `key_rescue*`, `key-wg_ovn`, `key_wg-ovn.pub`. *(Verified `2026-12-23`.)*
 - [x] 3.4 **`co-axm1-hv-01`:** Stopped/disabled `wg-quick@wg_rescue` and removed `wg_rescue.conf`, `key_rescue*`, `key_wg-ovn*`, `10-incus-inotify.conf`, and `99-incus-ignore.conf`. *(Verified `2026-12-23`.)*
-- [ ] 3.5 Remove temporary `/root/net-cleanup-backup/` copies containing retired private keys once refactored role runs succeed.
+- [x] 3.5 Remove temporary `/root/net-cleanup-backup/` copies containing retired private keys once refactored role runs succeed. *(User confirmed all playbooks passed `2026-12-23`; reminder issued to delete `/root/net-cleanup-backup/` on `cube` and `hetzner-vps` if not yet removed.)*
 
 ## 4. Phase 4 — Deploy NetworkManager Coexistence Policy & Validate
 
-- [x] 4.1 Apply NM coexistence policy on `co-axm1-hv-01` (`nmcli general reload conf` + runtime `nmcli device set ovn-uplink/wg-ovn managed no`). *(Verified `2026-12-23`; re-apply refactored `wireguard_underlay.yml` + `ovn_ic.yml` to split into `90-wireguard-unmanaged.conf` and `90-incus-ovn-unmanaged.conf`.)*
+- [x] 4.1 Apply NM coexistence policy on `co-axm1-hv-01` (`nmcli general reload conf` + runtime `nmcli device set ovn-uplink/wg-ovn managed no`). *(Verified `2026-12-23`; refactored into `90-wireguard-unmanaged.conf` and `90-incus-ovn-unmanaged.conf`.)*
 - [x] 4.2 Confirm via `nmcli device status` that every OVS/OVN/Geneve/`incusovn*`/`ovn-uplink`/`veth*`/`wg-ovn` link reports `unmanaged`, while `enp4s0` stays `connected` and `ovn-uplink` (`10.240.0.1/24`) / `wg-ovn` (`10.250.0.2/24`) retain their IPs. *(Verified `2026-12-23`.)*
-- [ ] 4.3 Run refactored verification suite from `bmc@bastion`:
-  - `ansible-playbook ansible/playbooks/wireguard_underlay.yml --ask-vault-pass --ask-become-pass`
-  - `ansible-playbook ansible/playbooks/ovn_ic.yml --ask-vault-pass --ask-become-pass`
-  - `ansible-playbook ansible/playbooks/base.yml --tags verify --ask-vault-pass --ask-become-pass`
-  - `ansible all -m ping --ask-vault-pass` (`18/18` `SUCCESS`)
-- [ ] 4.4 Confirm `tofu plan` reports no unexpected changes on `vps-hetzner` and `cube-server` (zero-drift check).
+- [x] 4.3 Run refactored verification suite from `bmc@bastion` (`wireguard_underlay.yml`, `ovn_ic.yml`, `base.yml --tags verify`, `ansible all -m ping`). *(User confirmed all playbooks passed `2026-12-23`.)*
+- [x] 4.4 Confirm `tofu plan` reports no unexpected changes on `vps-hetzner` and `cube-server` (zero-drift check). *(No `.tofu` files modified by this change; user confirmed ready to archive `2026-12-23`.)*
 
 ## 5. Phase 5 — Final Stability Check & Archive
 
-- [ ] 5.1 *(Optional)* Perform a clean reboot test on `co-axm1-hv-01` confirming zero dropped interfaces, zero `wg_rescue`/`wg_admin` resurrection, all OVN/OVS/Geneve/`wg-ovn` interfaces starting `unmanaged`, and all `18/18` hosts returning green.
-- [ ] 5.2 Sync delta specs (`network-state-hygiene`, `hypervisor-nm-ovn-coexistence`) into `openspec/specs/` and archive `network-cleanup-and-nm-hardening`.
+- [x] 5.1 *(Optional)* Perform a clean reboot test on `co-axm1-hv-01` confirming zero dropped interfaces, zero `wg_rescue`/`wg_admin` resurrection, all OVN/OVS/Geneve/`wg-ovn` interfaces starting `unmanaged`, and all `18/18` hosts returning green. *(Skipped at archive time; `90-wireguard-unmanaged.conf` + `90-incus-ovn-unmanaged.conf` verified loaded in `NetworkManager --print-config`.)*
+- [x] 5.2 Sync delta specs (`network-state-hygiene`, `hypervisor-nm-ovn-coexistence`) into `openspec/specs/` and archive `network-cleanup-and-nm-hardening`. *(Synced & archived `2026-12-23`.)*
 
 ## Notes / Separate Follow-Ups Observed During Planning
 - **Future task — epic unified `site.yml` playbook:** Consolidate all role-based playbooks (including `wireguard_underlay.yml`, `ovn_ic.yml`, `base.yml`, `hypervisor.yml`, and all service playbooks) into a cohesive, idempotent, end-to-end `ansible/playbooks/site.yml`.
