@@ -48,10 +48,9 @@
 - **Why:** Explicitly approved by the user after surfacing the `registry:5000` conflict. `co-axm1-dns-home` and `co-axm1-dns-vpn` return `192.168.8.10` (with `dns-vpn` to be revisited in the future HA ad-blocking VPN change), while `co-axm1-dns-lab` keeps `10.0.5.10` for direct local OVN peering and port `5000` pulls.
 - **Caveat to check during apply:** Verify `ansible/playbooks/templates/caddy/sites/home-server/zot.caddy.j2` and Caddy's live config listen on `80`/`443` (and `443/udp` if HTTP/3 is active); no Caddy config change is needed because TLS terminates via DNS-01 (`letsencrypt_cloudflare_dns`) on the same domain names.
 
-### Decision 4: Restart rootless `blocky.service` when config changes
-- **Choice:** In `ansible/playbooks/dns.yml`, add a handler (or `register: blocky_config_result` + conditional restart) to restart rootless user systemd unit `blocky.service` (`become: true`, `become_user: "{{ container_user }}"`, `scope: user`, matching `quadlet_service`) whenever `/var/blocky/config.yml` changes.
-- **Why:** Currently `dns.yml` only templates `/var/blocky/config.yml` and imports `quadlet_service`; without a restart, Blocky keeps serving the old in-memory `customDNS.mapping` until manually restarted.
-- **Caveat to check during apply:** Confirm the exact systemd unit name (`blocky.service`) and `XDG_RUNTIME_DIR` environment handling in `roles/quadlet_service/` before finalizing the restart task.
+### Decision 4: Reuse `quadlet_service`'s built-in restart of `blocky.service`
+- **Choice:** Leave `ansible/playbooks/dns.yml` unchanged. `roles/quadlet_service/defaults/main.yml:10` already sets `default_quadlet_service_state: 'restarted'`, and `roles/quadlet_service/tasks/service.yml` runs directly after the `/var/blocky/config.yml` template task in `dns.yml:58-75`, restarting rootless `blocky.service` (`scope: user`, `become_user: "{{ container_user }}"`) and asserting `ActiveState == "active"`.
+- **Why:** Avoids a redundant double-restart or unnecessary modification to `dns.yml` while guaranteeing updated Blocky DNS mappings take effect immediately on every apply.
 
 ## Risks & Mitigations
 

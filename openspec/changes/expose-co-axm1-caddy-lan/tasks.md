@@ -9,15 +9,15 @@
 
 ## 1. OpenTofu — Chained Native Network Forwards (`infra/environments/cube-server/ovn.tofu`)
 
-- [ ] 1.1 Add `incus_network_forward.reverse_proxy_lan` on `module.networks.reverse_proxy.name` with `listen_address = "10.240.0.242"` forwarding `80/tcp`, `80/udp`, `443/tcp`, and `443/udp` to `10.0.5.10`.
-- [ ] 1.2 Append `80/tcp`, `80/udp`, `443/tcp`, and `443/udp` → `10.240.0.242` to the existing `incus_network_forward.ovn_uplink_dns_home` resource (`192.168.8.10` on `ovn-uplink`), update its `description`, and add `incus_network_forward.reverse_proxy_lan` to `depends_on`.
+- [x] 1.1 Add `incus_network_forward.reverse_proxy_lan` on `module.networks.reverse_proxy.name` with `listen_address = "10.240.0.242"` forwarding `80/tcp`, `80/udp`, `443/tcp`, and `443/udp` to `10.0.5.10`.
+- [x] 1.2 Append `80/tcp`, `80/udp`, `443/tcp`, and `443/udp` → `10.240.0.242` to the existing `incus_network_forward.ovn_uplink_dns_home` resource (`192.168.8.10` on `ovn-uplink`), update its `description`, and add `incus_network_forward.reverse_proxy_lan` to `depends_on`.
 
 ## 2. Ansible — Split-Horizon Blocky DNS & Config Reload
 
-- [ ] 2.1 Add `ansible/inventory/production/group_vars/dns_servers.yml` setting `blocky_reverse_proxy_target: "{{ hostvars['co-axm1-hv-01']['ansible_host'] }}"` (`192.168.8.10`, covering `co-axm1-dns-home` and `co-axm1-dns-vpn`).
-- [ ] 2.2 Add `ansible/inventory/production/host_vars/co-axm1-dns-lab/vars.yml` overriding `blocky_reverse_proxy_target: "{{ hostvars['co-axm1-proxy']['ansible_host'] }}"` (`10.0.5.10`) to preserve direct OVN peering and `registry.baremetalcloud.org:5000` pulls.
-- [ ] 2.3 Update lines 14–18 of `ansible/playbooks/templates/blocky/config.yml.j2` to use `{{ blocky_reverse_proxy_target }}` for all five `customDNS.mapping` entries (`registry`, `personal.code`, `music`, `photos`, `metrics`).
-- [ ] 2.4 Update `ansible/playbooks/dns.yml` to restart rootless `blocky.service` when `/var/blocky/config.yml` changes (verify exact `become_user` / `XDG_RUNTIME_DIR` conventions from `roles/quadlet_service/`).
+- [x] 2.1 Add `ansible/inventory/production/group_vars/dns_servers.yml` setting `blocky_reverse_proxy_target: "{{ hostvars['co-axm1-hv-01']['ansible_host'] }}"` (`192.168.8.10`, covering `co-axm1-dns-home` and `co-axm1-dns-vpn`).
+- [x] 2.2 Add `ansible/inventory/production/host_vars/co-axm1-dns-lab/vars.yml` overriding `blocky_reverse_proxy_target: "{{ hostvars['co-axm1-proxy']['ansible_host'] }}"` (`10.0.5.10`) to preserve direct OVN peering and `registry.baremetalcloud.org:5000` pulls.
+- [x] 2.3 Update lines 14–18 of `ansible/playbooks/templates/blocky/config.yml.j2` to use `{{ blocky_reverse_proxy_target }}` for all five `customDNS.mapping` entries (`registry`, `personal.code`, `music`, `photos`, `metrics`).
+- [x] 2.4 Verify `ansible/playbooks/dns.yml` restarts rootless `blocky.service` when `/var/blocky/config.yml` changes. *(Verified: `roles/quadlet_service/defaults/main.yml:10` already sets `default_quadlet_service_state: 'restarted'`, and `service.yml` restarts + asserts `ActiveState == "active"` immediately after the template task — no duplicate edit to `dns.yml` needed.)*
 
 ## 3. Validation & Apply (`bmc@bastion`)
 
