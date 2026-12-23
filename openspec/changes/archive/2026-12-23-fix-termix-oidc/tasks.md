@@ -17,18 +17,18 @@
 ## 2. Enforce Blocky DNS on `vps-hetzner` Networks (OpenTofu)
 
 - [x] 2.1 Add `"dns.nameservers" = "10.0.254.5"` to `infra/environments/vps-hetzner/networks/dmz.tofu`, `management.tofu`, and `trusted.tofu` (matching `cube-server`'s `10.0.2.5`).
-- [ ] 2.2 Validate OpenTofu syntax (`tofu -chdir=infra/environments/vps-hetzner validate`).
+- [x] 2.2 Validate OpenTofu syntax (`tofu -chdir=infra/environments/vps-hetzner validate`).
 
 ## 3. Rollout & Verification
 
-- [ ] 3.1 On `bastion`, run `base.yml --limit de-fsn1-dns-lab` then `dns.yml --limit de-fsn1-dns-lab` **before** applying OpenTofu (ensures `systemd-resolved` is disabled and static `/etc/resolv.conf` is in place so `dns-hetzner` never loops on itself).
-- [ ] 3.2 Verify `dig +short @10.0.254.5 auth.baremetalcloud.org` returns `10.0.253.10` and external resolution works (`cloudflare.com`).
-- [ ] 3.3 Run `tofu -chdir=infra/environments/vps-hetzner plan` and `apply` to enforce `10.0.254.5` across `dmz`, `management`, and `trusted`.
-- [ ] 3.4 Renew DHCP leases / run `dns.yml` cache flush on `de-fsn1` containers so `remote` (`10.0.251.10`) resolves `auth.baremetalcloud.org` to `10.0.253.10`.
-- [ ] 3.5 Run `ansible-playbook ansible/playbooks/remote.yml --tags verify` and confirm interactive OIDC sign-in works at `https://termix.baremetalcloud.org`.
+- [x] 3.1 On `bastion`, run `base.yml --limit de-fsn1-dns-lab` then `dns.yml --limit de-fsn1-dns-lab` **before** applying OpenTofu (ensures `systemd-resolved` is disabled and static `/etc/resolv.conf` is in place so `dns-hetzner` never loops on itself).
+- [x] 3.2 Verify `dig +short @10.0.254.5 auth.baremetalcloud.org` returns `10.0.253.10` and external resolution works (`cloudflare.com`).
+- [x] 3.3 Run `tofu -chdir=infra/environments/vps-hetzner plan` and `apply` to enforce `10.0.254.5` across `dmz`, `management`, and `trusted`.
+- [x] 3.4 Renew DHCP leases / run `dns.yml` cache flush on `de-fsn1` containers so `remote` (`10.0.251.10`) resolves `auth.baremetalcloud.org` to `10.0.253.10`.
+- [x] 3.5 Run `ansible-playbook ansible/playbooks/remote.yml --tags verify` and confirm interactive OIDC sign-in works at `https://termix.baremetalcloud.org`.
 
 ## 4. Living Documentation & Archive
 
 - [x] 4.1 Update `README.md` Mermaid diagram(s) and inventory table (`de-fsn1-dns-lab`, enforced DNS `10.0.254.5`).
-- [ ] 4.2 Mark *Enforce Blocky DNS usage on `de-fsn1` instances* done in `openspec/ROADMAP.md`.
-- [ ] 4.3 Sync `openspec/specs/termix-oidc/spec.md`, archive `fix-termix-oidc`, and resume `openspec/changes/zot-registry-overhaul`.
+- [x] 4.2 Mark *Enforce Blocky DNS usage on `de-fsn1` instances* done in `openspec/ROADMAP.md`.
+- [x] 4.3 Sync `openspec/specs/termix-oidc/spec.md`, archive `fix-termix-oidc`, and resume `openspec/changes/zot-registry-overhaul`.
