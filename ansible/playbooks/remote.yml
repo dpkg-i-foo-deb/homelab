@@ -3,14 +3,6 @@
   tags:
     - termix-deploy
   tasks:
-    - name: Route Keycloak hostname to internal dmz Caddy to avoid hairpin NAT timeouts
-      become: true
-      ansible.builtin.lineinfile:
-        path: /etc/hosts
-        regexp: '\s{{ (auth_host ~ "." ~ internet_host) | regex_escape }}(\s|$)'
-        line: "{{ hostvars['de-fsn1-proxy']['ansible_host'] }} {{ auth_host }}.{{ internet_host }}"
-        state: present
-
     - name: Deploy Termix
       ansible.builtin.import_role:
         name: dpkg_i_foo_deb.homelab.quadlet_service
@@ -20,7 +12,6 @@
           image: '{{ registry_host }}.{{ internet_host }}/ghcr/termix-ssh/termix:latest'
           user: '{{ container_user }}'
           ports: '8080:8080'
-          hosts: "{{ {(auth_host ~ '.' ~ internet_host): hostvars['de-fsn1-proxy']['ansible_host']} }}"
           volumes:
             - name: 'termix_data'
               dest: '/app/data:z'

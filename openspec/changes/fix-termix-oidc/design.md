@@ -1,29 +1,49 @@
-# Design: Termix OIDC Investigation & Permanent Fix
+# Design: Hetzner Blocky DNS (`de-fsn1-dns-lab`) & DNS Enforcement
 
-## Primary Hypothesis & Alternative Causes
+## Confirmed Root Cause
 
-| # | Hypothesis | Evidence Supporting Investigation | How to Verify Live |
-| --- | --- | --- | --- |
-| **H1 (Most Likely)** | **OVN-uplink hairpin timeout on `de-fsn1`:** `de-fsn1-remote` (`10.0.251.10`) resolves `auth.baremetalcloud.org` to `46.224.174.85` and times out reaching the hypervisor's own `ovn-uplink` forward (`:443`). | Exact same `<urlopen error timed out>` symptom just occurred on `de-fsn1-sec` (`10.0.254.10`) during `security.yml` (`c6da78a`). | `incus exec remote -- curl -v --max-time 5 https://auth.baremetalcloud.org/realms/master/.well-known/openid-configuration` vs `http://10.0.254.10:8081/...` |
-| **H2** | **Keycloak client / realm drift:** Recent `security.yml` run modified `remote_ssh_client` (`redirect_uris`, `protocol_mappers`, `secret`, or `full_scope_allowed: false`). | `security.yml` ran on `de-fsn1-sec` immediately before the failure report. | Check Keycloak user-unit logs on `de-fsn1-sec` for `LOGIN_ERROR` / `invalid_redirect_uri` / `invalid_client_credentials` / `unauthorized_client`. |
-| **H3** | **Coraza WAF / Caddy regression:** `reverse_proxy.yml` reloaded Caddy (`0c65e14`); `keycloak.caddy.j2` passes `/realms/*/token` through Coraza WAF. | `reverse_proxy.yml` ran right before the report. | Check `/var/log/caddy/keycloak.log` and `/var/log/caddy/termix.log` on `de-fsn1-proxy` for `403` / `502` / `504`. |
-| **H4** | **Termix container/DB state:** Termix restarted or auto-updated and lost/changed OIDC settings inside `termix_data`. | `remote.yml` does not pass OIDC env vars declaratively. | Check Termix container logs (`journalctl --user -u termix`) on `de-fsn1-remote`. |
+Live testing (`0.1`–`0.4`) proved **H1** (OVN-uplink hairpin NAT timeout):
+- `de-fsn1-remote` (`10.0.251.10`) resolved `auth.baremetalcloud.org` → `46.224.174.85` and timed out on `:443`.
+- Via `dmz` Caddy (`--resolve auth.baremetalcloud.org:443:10.0.253.10`), it returned **`HTTP 200`** with valid Let's Encrypt TLS.
+- Termix logged `OIDC callback failed: fetch failed [op:plugin:sso]` 10s after every `sso/callback`.
+- **Rejected approach:** `/etc/hosts` + Quadlet `hosts:` override in `remote.yml` was rejected and reverted.
 
-## Candidate Permanent Fixes (Select Based on Phase 0 Findings)
+## Architecture (Mirroring `co-axm1` / `cube-server`)
 
-### If H1 is confirmed (hairpin timeout on `de-fsn1`)
-1. **Preferred long-term fix (systemic, fixes ALL `de-fsn1` containers):** Add split-horizon DNS or OVN/Caddy internal resolution so `de-fsn1` containers reach `*.baremetalcloud.org` on `de-fsn1-proxy`'s internal OVN IP (`10.0.253.10:443`) instead of hairpinning through `46.224.174.85:443` — keeping `https://auth.baremetalcloud.org` TLS, issuer strings, and browser redirects identical everywhere.
-2. **Minimal immediate fix (if split-horizon `dns-hetzner` isn't enrolled yet):** Check whether `remote_ssh` can reach `10.0.253.10:443` (Caddy on `dmz`) via `extra_hosts` / `/etc/hosts` override managed declaratively in `remote.yml` (or `de-fsn1` `group_vars`) pointing `auth.baremetalcloud.org` → `10.0.253.10` (`dmz` Caddy), **without** altering `KC_HOSTNAME_URL` or disabling TLS verification. *(Note: `10.0.253.10` serves the exact valid Let's Encrypt certificate for `auth.baremetalcloud.org`!)*
-   - Also check whether `management` (`10.0.251.0/24`) is already peered with `dmz` (`10.0.253.0/24`) on `de-fsn1` (it is — Termix reaches everything!).
+| Aspect | `co-axm1` (`cube-server`) | `de-fsn1` (`vps-hetzner`) |
+| --- | --- | --- |
+| Inventory hostname | `co-axm1-dns-lab` | `de-fsn1-dns-lab` |
+| Incus instance name | `dns-homelab` | `dns-hetzner` *(existing in OpenTofu — zero reinstall)* |
+| IP address | `10.0.2.5` (`dns`) | `10.0.254.5` (`trusted`) |
+| `blocky_reverse_proxy_target` | `10.0.5.10` (`co-axm1-proxy`) | `10.0.253.10` (`de-fsn1-proxy`) |
+| Enforced on networks | `dmz`, `management`, `monitoring`, `torrent`, `trusted`, `untrusted` | `dmz`, `management`, `trusted` |
+| Upstream resolvers on DNS node | Static `/etc/resolv.conf` (`systemd-resolved` disabled) | Static `/etc/resolv.conf` (`systemd-resolved` disabled) |
 
-### If H2 / H3 / H4 is confirmed
-- **H2:** Align `remote_ssh_client` in `ansible/playbooks/security.yml` (e.g., exact callback `redirect_uris`, client secret match, or required `protocol_mappers`).
-- **H3:** Add narrow, rule-ID-scoped Coraza exclusion in `ansible/playbooks/templates/caddy/waf/rules/keycloak.conf.j2` (never disable Coraza globally).
-- **H4:** Document or declaratively manage Termix's OIDC config in `ansible/playbooks/remote.yml` (keeping secrets in Vault).
+## Split-Horizon Mappings (`templates/blocky/config.yml.j2`)
 
-## Verification Strategy
+Currently `config.yml.j2` only maps the 5 `co-axm1` services (`registry`, `code_personal`, `music`, `photos`, `metrics`). Extend it cleanly with a site-aware mapping:
+- On **`de-fsn1-dns-lab`**:
+  - `auth.baremetalcloud.org` → `10.0.253.10`
+  - `termix.baremetalcloud.org` → `10.0.253.10`
+  - `{{ password_mgr_host }}.baremetalcloud.org` → `10.0.253.10`
+  - `{{ notes_host }}.baremetalcloud.org` → `10.0.253.10`
+  - `{{ vpn_host }}.baremetalcloud.org` → `10.0.253.10`
+  - `{{ registry_host }}.baremetalcloud.org` → `10.0.253.10`
+- Keep all existing `co-axm1-dns-{home,vpn,lab}` mappings unchanged (using `blocky_reverse_proxy_target`).
 
-- Add read-only `tags: [verify]` checks (`when: not ansible_check_mode`) in `ansible/playbooks/remote.yml` (or owning role):
-  - `ansible.builtin.uri` confirming `de-fsn1-remote` gets `HTTP 200` from Keycloak's OIDC discovery endpoint (`https://auth.baremetalcloud.org/realms/{{ homelab_realm }}/.well-known/openid-configuration`).
-  - `ansible.builtin.uri` confirming Termix responds cleanly on `http://127.0.0.1:8080`.
-- Re-test interactive OIDC login at `https://termix.baremetalcloud.org`.
+*(Implementation note: gate `de-fsn1` mappings cleanly on a `blocky_site_mappings` dict or `blocky_reverse_proxy_target` in `host_vars/de-fsn1-dns-lab/vars.yml` so `co-axm1` Blocky configs never change unexpectedly.)*
+
+## Rollout Order (Zero Outage)
+
+1. Enroll `de-fsn1-dns-lab` in `hosts.yaml` and create `host_vars/de-fsn1-dns-lab/vars.yml`.
+2. Run `base.yml --limit de-fsn1-dns-lab` (so `podman`, `systemd-container`, and persistent `auth.json` are installed first!).
+3. Run `dns.yml --limit de-fsn1-dns-lab` (stops `systemd-resolved`, writes static `/etc/resolv.conf`, starts Blocky on `10.0.254.5:53`).
+4. Verify `dig +short @10.0.254.5 auth.baremetalcloud.org` returns **`10.0.253.10`** and `dig +short @10.0.254.5 cloudflare.com` resolves externally.
+5. Apply OpenTofu (`infra/environments/vps-hetzner`) adding `"dns.nameservers" = "10.0.254.5"` to `dmz`, `management`, and `trusted`.
+6. Renew DHCP / flush `systemd-resolved` caches across `de-fsn1` containers (`dns.yml` already flushes caches across `all:!dns_servers`).
+7. Run `remote.yml --tags verify` and confirm interactive Termix OIDC login works.
+
+## Risks & Mitigations
+
+- **Self-DNS loop on `dns-hetzner`:** Because `dns-hetzner` sits on `trusted`, once `trusted` advertises `10.0.254.5`, DHCP would point `dns-hetzner` at itself **if** `systemd-resolved` were running. Running `dns.yml` **before** `tofu apply` guarantees `systemd-resolved` is already stopped/disabled and `/etc/resolv.conf` is a static file pointing to literal external IPs.
+- **No `dns-hetzner` rename now:** Keeping the Incus instance name `dns-hetzner` avoids destroying/recreating a running container during an outage fix; Ansible hostname is `de-fsn1-dns-lab` (following the exact `co-axm1-dns-lab` ↔ `dns-homelab` pattern).

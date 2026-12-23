@@ -1,26 +1,34 @@
 # Tasks
 
-> **Planning boundary:** Do not edit production code until this proposal is reviewed and the user asks to apply it. Keep `openspec/changes/zot-registry-overhaul` paused until Termix OIDC is healthy.
+> **Planning boundary:** Do not apply OpenTofu/Ansible DNS changes until this revised plan is reviewed and the user asks to apply it. Keep `openspec/changes/zot-registry-overhaul` paused until Termix OIDC is healthy.
 
-## 0. Live Root-Cause Investigation (Read-Only)
+## 0. Completed Investigation & Revert
 
-- [x] 0.1 Check reachability from `remote` (`de-fsn1-remote`, `10.0.251.10`) to `https://auth.baremetalcloud.org/realms/master/.well-known/openid-configuration` vs `https://auth.baremetalcloud.org` resolved to `10.0.253.10` (`--resolve`) vs internal `http://10.0.254.10:8081` *(CONFIRMED H1: public `46.224.174.85` timed out; `--resolve 10.0.253.10` returned `200`; direct `10.0.254.10:8081` returned `200`)*.
-- [x] 0.2 Inspect Termix container logs (`journalctl --user -u termix -n 80 --no-pager`) on `de-fsn1-remote` for the exact OIDC error *(`OIDC callback failed: fetch failed [op:plugin:sso]` 10s after every `sso/callback`)*.
-- [x] 0.3 Inspect Keycloak container logs (`journalctl --user -u keycloak -n 80 --no-pager`) on `de-fsn1-sec` for matching `LOGIN_ERROR` / token-exchange errors *(no Termix client errors — backend token call never arrived)*.
-- [x] 0.4 Inspect `/var/log/caddy/keycloak.log` and `/var/log/caddy/termix.log` on `de-fsn1-proxy` (`reverse-proxy`) *(browser auth redirects succeeded `302`; `--resolve 10.0.253.10` returned `200` from `10.0.251.10`)*.
+- [x] 0.1 Confirm live root cause (**H1**: `de-fsn1-remote` resolved `auth.baremetalcloud.org` → `46.224.174.85`, timed out on hairpin NAT; `--resolve 10.0.253.10` returned `200`).
+- [x] 0.2 Inspect Termix, Keycloak, and Caddy logs (`OIDC callback failed: fetch failed [op:plugin:sso]`).
+- [x] 0.3 Revert rejected `/etc/hosts` + Quadlet `hosts:` workaround from `ansible/playbooks/remote.yml`.
 
-## 1. Implement Permanent Declarative Fix
+## 1. Enroll & Configure `de-fsn1-dns-lab` (Blocky DNS on Hetzner)
 
-- [x] 1.1 Apply the minimal declarative fix matching the verified root cause from Section 0 *(H1 confirmed: `/etc/hosts` + Quadlet `hosts:`/`etc_hosts` mapping `auth.baremetalcloud.org` → `10.0.253.10` in `ansible/playbooks/remote.yml`)*.
-- [x] 1.2 Ensure no plaintext secrets, disabled TLS verification, or manual-only hotfixes remain.
+- [ ] 1.1 Add `de-fsn1-dns-lab` (`10.0.254.5`, existing OpenTofu instance `dns-hetzner`) to `dns_servers` and `site_de_fsn1` in `ansible/inventory/production/hosts.yaml`.
+- [ ] 1.2 Create `ansible/inventory/production/host_vars/de-fsn1-dns-lab/vars.yml` setting `blocky_reverse_proxy_target: "{{ hostvars['de-fsn1-proxy']['ansible_host'] }}"` and site-appropriate `blocky_custom_dns` entries (`auth`, `termix`, `vaultwarden`, `trilium`, `vpn`, `registry` → `10.0.253.10`).
+- [ ] 1.3 Update `ansible/playbooks/templates/blocky/config.yml.j2` to render site-scoped `customDNS.mapping` without altering existing `co-axm1` Blocky mappings.
 
-## 2. Verification & Regression Prevention
+## 2. Enforce Blocky DNS on `vps-hetzner` Networks (OpenTofu)
 
-- [x] 2.1 Add read-only `tags: [verify]` assertions (`when: not ansible_check_mode`) in `ansible/playbooks/remote.yml` confirming `de-fsn1-remote` reaches `https://auth.baremetalcloud.org/realms/{{ homelab_realm }}/.well-known/openid-configuration` (`HTTP 200`) and Termix responds locally on `http://127.0.0.1:8080`.
-- [ ] 2.2 Run `ansible-lint --offline ansible/playbooks/` and `ansible-playbook --syntax-check` on touched playbooks, then apply and verify `--tags verify` passes.
-- [ ] 2.3 Confirm interactive OIDC login works end-to-end at `https://termix.baremetalcloud.org`.
+- [ ] 2.1 Add `"dns.nameservers" = "10.0.254.5"` to `infra/environments/vps-hetzner/networks/dmz.tofu`, `management.tofu`, and `trusted.tofu` (matching `cube-server`'s `10.0.2.5`).
+- [ ] 2.2 Validate OpenTofu syntax (`tofu -chdir=infra/environments/vps-hetzner validate`).
 
-## 3. Living Documentation & Archive
+## 3. Rollout & Verification
 
-- [ ] 3.1 Update affected `README.md` Mermaid diagram(s) and reference tables if DNS, routing, or Caddy proxy architecture changed.
-- [ ] 3.2 Sync `openspec/specs/termix-oidc/spec.md`, archive `fix-termix-oidc`, and resume `openspec/changes/zot-registry-overhaul`.
+- [ ] 3.1 On `bastion`, run `base.yml --limit de-fsn1-dns-lab` then `dns.yml --limit de-fsn1-dns-lab` **before** applying OpenTofu (ensures `systemd-resolved` is disabled and static `/etc/resolv.conf` is in place so `dns-hetzner` never loops on itself).
+- [ ] 3.2 Verify `dig +short @10.0.254.5 auth.baremetalcloud.org` returns `10.0.253.10` and external resolution works (`cloudflare.com`).
+- [ ] 3.3 Run `tofu -chdir=infra/environments/vps-hetzner plan` and `apply` to enforce `10.0.254.5` across `dmz`, `management`, and `trusted`.
+- [ ] 3.4 Renew DHCP leases / run `dns.yml` cache flush on `de-fsn1` containers so `remote` (`10.0.251.10`) resolves `auth.baremetalcloud.org` to `10.0.253.10`.
+- [ ] 3.5 Run `ansible-playbook ansible/playbooks/remote.yml --tags verify` and confirm interactive OIDC sign-in works at `https://termix.baremetalcloud.org`.
+
+## 4. Living Documentation & Archive
+
+- [ ] 4.1 Update `README.md` Mermaid diagram(s) and inventory table (`de-fsn1-dns-lab`, enforced DNS `10.0.254.5`).
+- [ ] 4.2 Mark *Enforce Blocky DNS usage on `de-fsn1` instances* done in `openspec/ROADMAP.md`.
+- [ ] 4.3 Sync `openspec/specs/termix-oidc/spec.md`, archive `fix-termix-oidc`, and resume `openspec/changes/zot-registry-overhaul`.
