@@ -38,3 +38,21 @@ resource "incus_network_peer" "management_remote" {
   target_integration = incus_network_integration.ovn_ic.name
   description        = "Remote OVN-IC peering for management across co-axm1 and de-fsn1"
 }
+
+resource "incus_network_peer" "reverse_proxy_to_management" {
+  name           = "management-peer"
+  network        = module.networks.reverse_proxy.name
+  type           = "local"
+  target_network = module.networks.management.name
+  target_project = "default"
+  description    = "Local peering from reverse_proxy to management (Woodpecker)"
+}
+
+resource "incus_network_peer" "management_to_reverse_proxy" {
+  name           = "reverse-proxy-peer"
+  network        = module.networks.management.name
+  type           = "local"
+  target_network = module.networks.reverse_proxy.name
+  target_project = "default"
+  description    = "Local peering from management to reverse_proxy"
+}
