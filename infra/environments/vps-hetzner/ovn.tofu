@@ -38,3 +38,58 @@ resource "incus_network_peer" "management_remote" {
   target_integration = incus_network_integration.ovn_ic.name
   description        = "Remote OVN-IC peering for management across co-axm1 and de-fsn1"
 }
+
+resource "incus_network_peer" "dmz_to_management" {
+  name           = "management-peer"
+  network        = module.networks.dmz.name
+  type           = "local"
+  target_network = module.networks.management.name
+  target_project = "default"
+  description    = "Local peering from dmz to management (Termix)"
+}
+
+resource "incus_network_peer" "management_to_dmz" {
+  name           = "dmz-peer"
+  network        = module.networks.management.name
+  type           = "local"
+  target_network = module.networks.dmz.name
+  target_project = "default"
+  description    = "Local peering from management to dmz"
+}
+
+resource "incus_network_forward" "dmz_reverse_proxy" {
+  network        = module.networks.dmz.name
+  listen_address = "10.241.0.240"
+  description    = "HTTP/HTTPS ingress forward to reverse-proxy (paired with host nftables DNAT from 46.224.174.85)"
+
+  ports = [
+    {
+      description    = "HTTP TCP"
+      protocol       = "tcp"
+      listen_port    = "80"
+      target_address = "10.0.253.10"
+      target_port    = "80"
+    },
+    {
+      description    = "HTTP UDP"
+      protocol       = "udp"
+      listen_port    = "80"
+      target_address = "10.0.253.10"
+      target_port    = "80"
+    },
+    {
+      description    = "HTTPS TCP"
+      protocol       = "tcp"
+      listen_port    = "443"
+      target_address = "10.0.253.10"
+      target_port    = "443"
+    },
+    {
+      description    = "HTTPS UDP"
+      protocol       = "udp"
+      listen_port    = "443"
+      target_address = "10.0.253.10"
+      target_port    = "443"
+    },
+  ]
+}

@@ -5,14 +5,14 @@
 ## 0. Pre-Flight Gates & Design Confirmations
 
 - [ ] 0.1 Confirm `wireguard_underlay.yml --tags verify` and `ovn_ic.yml --tags verify` pass on both hypervisors with clean `/var/log/ovn/ovn-controller.log` tails.
-- [ ] 0.2 Test `type = "proxy"` (`nat = "true"`) on `ovn-test-de` (`nic_ovn`) using a non-conflicting temporary high port to confirm compatibility before migrating `de-fsn1` `dmz` (`80`/`443`) and `transit` (`51820–51823/udp`); document fallback (`incus_network_forward` or explicit `connect` IP) if rejected.
+- [x] 0.2 Test `type = "proxy"` (`nat = "true"`) on `ovn-test-de` (`nic_ovn`) using a non-conflicting temporary high port to confirm compatibility before migrating `de-fsn1` `dmz` (`80`/`443`) and `transit` (`51820–51823/udp`); document fallback (`incus_network_forward` or explicit `connect` IP) if rejected. *(Verified `2026-12-23`: Incus rejects `nat=true` proxy devices on `nic_ovn` — `"nat=true"` requires the host to be the L3 gateway/bridge. Fallback options: `nat=false` userspace relay (`127.0.0.1`) OR `incus_network_forward` on `ovn-uplink` `ipv4.ovn.ranges` + host `nftables` DNAT.)*
 - [ ] 0.3 Resolve the cross-site mismatched-name peering strategy for `de-fsn1` `dmz` (`10.0.253.0/24`) ↔ `co-axm1` `reverse_proxy` (`10.0.5.0/24`) and `monitoring` (`10.0.7.0/24`) (see `design.md` Decision 3) before dropping `ipv4.dhcp.routes` in Phases 2–3.
 - [ ] 0.4 Verify `co-axm1` `trusted` / `dns` / `reverse_proxy` / `monitoring` / `torrent` OpenTofu plans and record any pre-existing drift (especially `torrent` and `incus_project.default`).
 
 ## 1. Phase 1 — `untrusted` (`co-axm1`, `10.0.8.0/24`, zero containers)
 
-- [ ] 1.1 Update `infra/environments/cube-server/networks/untrusted.tofu` (`type = "ovn"`, `network = incus_network.ovn_uplink.name`, `ipv4.address = "10.0.8.1/24"`, `ipv4.nat = true`, `ipv6.address = "none"`, `bridge.mtu = "1360"`, `dns.nameservers = "10.0.2.5"`) and append `10.0.8.0/24` to `cube-server/networks/ovn-uplink.tofu` `ipv4.routes`.
-- [ ] 1.2 Delete empty legacy `untrusted` bridge, `tofu state rm module.networks.incus_network.untrusted`, verify `0 to destroy`, and apply cleanly (`tofu plan` shows zero drift on `untrusted`).
+- [x] 1.1 Update `infra/environments/cube-server/networks/untrusted.tofu` (`type = "ovn"`, `network = incus_network.ovn_uplink.name`, `ipv4.address = "10.0.8.1/24"`, `ipv4.nat = true`, `ipv6.address = "none"`, `bridge.mtu = "1360"`, `dns.nameservers = "10.0.2.5"`) and append `10.0.8.0/24` to `cube-server/networks/ovn-uplink.tofu` `ipv4.routes`.
+- [x] 1.2 Delete empty legacy `untrusted` bridge, `tofu state rm module.networks.incus_network.untrusted`, verify `0 to destroy`, and apply cleanly (`tofu plan` shows zero drift on `untrusted`). *(Verified `2026-12-23`: `untrusted` `type: ovn`, `10.0.8.1/24`, `mtu 1360`, `ipv4.nat: "true"`, `ovn-uplink` `ipv4.routes: 10.242.1.0/24,10.0.1.0/24,10.0.8.0/24`, `tofu plan`: `No changes.`)*
 
 ## 2. Phase 2 — `dmz` (`de-fsn1`, `10.0.253.0/24`) & `reverse_proxy` (`co-axm1`, `10.0.5.0/24`)
 
