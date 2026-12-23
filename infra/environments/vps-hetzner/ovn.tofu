@@ -93,3 +93,42 @@ resource "incus_network_forward" "dmz_reverse_proxy" {
     },
   ]
 }
+
+resource "incus_network_forward" "ovn_uplink_dmz_reverse_proxy" {
+  network        = module.networks.ovn_uplink.name
+  listen_address = "46.224.174.85"
+  description    = "Public HTTP/HTTPS forward to OVN dmz reverse-proxy forward (10.241.0.240)"
+
+  ports = [
+    {
+      description    = "HTTP TCP"
+      protocol       = "tcp"
+      listen_port    = "80"
+      target_address = "10.241.0.240"
+      target_port    = "80"
+    },
+    {
+      description    = "HTTP UDP"
+      protocol       = "udp"
+      listen_port    = "80"
+      target_address = "10.241.0.240"
+      target_port    = "80"
+    },
+    {
+      description    = "HTTPS TCP"
+      protocol       = "tcp"
+      listen_port    = "443"
+      target_address = "10.241.0.240"
+      target_port    = "443"
+    },
+    {
+      description    = "HTTPS UDP"
+      protocol       = "udp"
+      listen_port    = "443"
+      target_address = "10.241.0.240"
+      target_port    = "443"
+    },
+  ]
+
+  depends_on = [incus_network_forward.dmz_reverse_proxy]
+}
