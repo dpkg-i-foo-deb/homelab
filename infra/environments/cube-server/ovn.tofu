@@ -315,3 +315,39 @@ resource "incus_network_peer" "management_to_trusted" {
   target_project = "default"
   description    = "Local peering from management to trusted"
 }
+
+resource "incus_network_peer" "torrent_to_dns" {
+  name           = "dns-peer"
+  network        = module.networks.torrent.name
+  type           = "local"
+  target_network = module.networks.dns.name
+  target_project = "default"
+  description    = "Local peering from torrent to dns (10.0.2.5)"
+}
+
+resource "incus_network_peer" "dns_to_torrent" {
+  name           = "torrent-peer"
+  network        = module.networks.dns.name
+  type           = "local"
+  target_network = module.networks.torrent.name
+  target_project = "default"
+  description    = "Local peering from dns to torrent"
+}
+
+resource "incus_network_peer" "torrent_to_management" {
+  name           = "management-peer"
+  network        = module.networks.torrent.name
+  type           = "local"
+  target_network = module.networks.management.name
+  target_project = "default"
+  description    = "Local peering from torrent to management"
+}
+
+resource "incus_network_peer" "management_to_torrent" {
+  name           = "torrent-peer"
+  network        = module.networks.management.name
+  type           = "local"
+  target_network = module.networks.torrent.name
+  target_project = "default"
+  description    = "Local peering from management to torrent"
+}
