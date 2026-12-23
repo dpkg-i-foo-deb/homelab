@@ -7,7 +7,7 @@ module "system-containers" {
   ansible_password   = var.ansible_password
 
   dns_net           = module.networks.dns
-  reverse_proxy_net = module.networks.reverse_proxy
+  dmz_net           = module.networks.dmz
   trusted_net       = module.networks.trusted
   untrusted_net     = module.networks.untrusted
   management_net    = module.networks.management

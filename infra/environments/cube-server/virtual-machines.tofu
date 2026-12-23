@@ -14,6 +14,6 @@ module "virtual-machines" {
   management_net    = module.networks.management
   trusted_net       = module.networks.trusted
   untrusted_net     = module.networks.untrusted
-  reverse_proxy_net = module.networks.reverse_proxy
+  dmz_net           = module.networks.dmz
 
 }

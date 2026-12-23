@@ -189,12 +189,12 @@ resource "incus_network_integration" "ovn_ic_peer" {
   }
 }
 
-resource "incus_network_peer" "dmz_edge_remote" {
-  name               = "edge-proxy"
+resource "incus_network_peer" "dmz_remote" {
+  name               = "ovn-ic-peer"
   network            = module.networks.dmz.name
   type               = "remote"
-  target_integration = incus_network_integration.ovn_ic_peer.name
-  description        = "Remote OVN-IC peering between de-fsn1 dmz and co-axm1 reverse_proxy (also provides return routes to remote management/trusted)"
+  target_integration = incus_network_integration.ovn_ic.name
+  description        = "Remote OVN-IC peering for dmz across de-fsn1 and co-axm1"
 }
 
 resource "incus_network_peer" "management_to_co_dns_remote" {
