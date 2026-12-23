@@ -19,13 +19,13 @@
 
 - [x] 1.1 Add declarative persistent `~/.config/containers/auth.json` task & template (with `no_log: true`, `mode: '0600'`, owner/group matching target user, key `registry.baremetalcloud.org`) inside `roles/podman/`, supporting `container_user` (`bmc`) and optional `root` toggle.
 - [x] 1.2 Add `roles/podman/tasks/verify.yml` (imported from `tasks/main.yml` with `tags: [verify]`, `when: not ansible_check_mode`) checking `~/.config/containers/auth.json` exists (`0600`) and validating registry login read-only.
-- [ ] 1.3 Roll out persistent `auth.json` across the fleet via `base.yml` / `roles/podman/`, verify with `/run/user/$UID/containers/auth.json` absent on a canary host first, then fleet-wide.
+- [x] 1.3 Roll out persistent `auth.json` across the fleet via `base.yml` / `roles/podman/`, verify with `/run/user/$UID/containers/auth.json` absent on a canary host first, then fleet-wide.
 - [x] 1.4 Remove redundant `podman_login` imports from individual service playbooks (`remote`, `automation`, `knowledge`, `torrent`, `reverse_proxy`, `monitoring`, `security`, `streaming`, `code`, `build_images`, and `base/tasks/main.yml`) once verified.
 
 ## 2. Zot Hardening (`registry.yml` & `templates/zot/*`)
 
 - [x] 2.1 Fix permissions in `ansible/playbooks/registry.yml`: `htpass` and `sync-creds.json` → `mode: '0600'`; `config.json` → `mode: '0640'`.
-- [ ] 2.2 Remove the hardcoded bcrypt hash from `templates/zot/htpass.j2`, rotate the registry password (using a dual-entry transition period so live containers never lose access), use bcrypt cost `>= 10`/`12`, and move DockerHub/Quay inline `!vault` vars out of `registry.yml` into `ansible/inventory/production/host_vars/co-axm1-reg/vault.yml`.
+- [x] 2.2 Remove the hardcoded bcrypt hash from `templates/zot/htpass.j2`, rotate the registry password (using a dual-entry transition period so live containers never lose access), use bcrypt cost `>= 10`/`12`, and move DockerHub/Quay inline `!vault` vars out of `registry.yml` into `ansible/inventory/production/host_vars/co-axm1-reg/vault.yml` *(encrypted on bastion and `co-axm1-reg` re-deployed; legacy dual-entry removal & `registry_rbac_enabled: true` cutover pending fleet switch)*.
 - [x] 2.3 Add Zot `http.accessControl` RBAC template block splitting read-only `pull` credentials from `builder`/`ci` push+pull credentials *(gated on `registry_rbac_enabled: false` until vaulted `pull`/`builder` creds are added in `2.2`)*.
 - [x] 2.4 Lower `log.level` from `"debug"` to `"info"` in `templates/zot/config.json.j2` and use verified auto-updating tag `ghcr.io/project-zot/zot:latest` (`v2.1.24`; no `:v2` tag published) *(retention policy audit tracked in `0.4`)*.
 - [x] 2.5 Add read-only Zot verification `post_tasks:` (valid JSON check on `/var/zot/config.json`, `0600`/`0640` file modes, `log.level == 'info'`).
@@ -57,3 +57,13 @@
 - [ ] 5.4 Apply `ansible/playbooks/registry.yml --limit co-axm1-reg --ask-vault-pass --ask-become-pass` to deploy `/var/zot/oidc-credentials.json` (`0600`) and enable `http.auth.openid` + `apikey: true` in Zot.
 - [ ] 5.5 Verify interactive Keycloak login in the Zot UI (`https://registry.baremetalcloud.org`), verify `htpass` Podman pulls/pushes still work unaffected, and confirm Zot restarts cleanly via Quadlet if needed.
 
+## 6. Second Zot Registry on Hetzner (`de-fsn1`) — Active-Active Sync HA (Conditional Final Step)
+
+> **No Kubernetes** — implement HA strictly via a second standalone Zot Podman container behind Hetzner Caddy using Zot's native `sync` extension, **only if** the `0.3` `/blobs` disk usage audit fits comfortably within Hetzner VPS free storage.
+
+- [ ] 6.1 Evaluate `0.3` `/blobs` size and growth rate against `de-fsn1-hv-01` available disk space (confirm headroom for mirrored blobs + `storage.gc` / `retention`).
+- [ ] 6.2 Provision the `de-fsn1` Zot Incus container and storage volumes via OpenTofu (`infra/environments/vps-hetzner/`), using non-overlapping subnets and keeping Zot on `trusted` (matching `co-axm1-reg`).
+- [ ] 6.3 Add `de-fsn1-reg` to Ansible inventory (`registry_servers`) with its own encrypted `host_vars/de-fsn1-reg/vault.yml` (reusing the same `htpass` / sync / OIDC vault pattern, zero plaintext secrets).
+- [ ] 6.4 Configure peer-to-peer Zot `sync` between `co-axm1-reg` and `de-fsn1-reg` (using `onDemand: true` + scheduled poll for custom repos, avoiding pull loops) and route each AZ's local Caddy / `site_*.yml` `registry_url` to its local Zot (with failover to the peer AZ).
+- [ ] 6.5 Verify active-active replication (push to `co-axm1-reg` → pull from `de-fsn1-reg` and vice versa), verify failover when one Zot is stopped, and run `--tags verify` on both hosts.
+- [ ] 6.6 Update `README.md` Mermaid architecture diagrams and service tables to reflect the dual-AZ Zot active-active setup in the same change.
