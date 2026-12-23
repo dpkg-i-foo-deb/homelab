@@ -32,7 +32,7 @@
         dest: '/var/zot/config.json'
         owner: '{{ container_user }}'
         group: '{{ container_user }}'
-        mode: '0755'
+        mode: '0640'
 
     - name: Template Zot authentication file
       become: true
@@ -41,7 +41,7 @@
         dest: '/var/zot/htpass'
         owner: '{{ container_user }}'
         group: '{{ container_user }}'
-        mode: '0755'
+        mode: '0600'
 
     - name: Template Zot sync credentials file
       become: true
@@ -83,7 +83,7 @@
         dest: '/var/zot/sync-creds.json'
         owner: '{{ container_user }}'
         group: '{{ container_user }}'
-        mode: '0755'
+        mode: '0600'
 
     - name: Deploy Zot registry
       ansible.builtin.import_role:
@@ -91,7 +91,7 @@
       vars:
         quadlet_service_definition:
           name: zot
-          image: 'ghcr.io/project-zot/zot:latest'
+          image: 'ghcr.io/project-zot/zot:v2'
           user: '{{ container_user }}'
           ports:
             - '5000:5000'
@@ -100,3 +100,54 @@
               dest: '/etc/zot:z'
             - src: '/blobs'
               dest: '/var/lib/registry:z'
+
+  post_tasks:
+    - name: Stat Zot config and credential files for permission verification
+      become: true
+      ansible.builtin.stat:
+        path: "{{ item.path }}"
+      loop:
+        - { path: '/var/zot/config.json', mode: '0640' }
+        - { path: '/var/zot/htpass', mode: '0600' }
+        - { path: '/var/zot/sync-creds.json', mode: '0600' }
+      register: zot_verify_stats
+      tags:
+        - verify
+      when: not ansible_check_mode
+
+    - name: Verify Zot config and credential file permissions
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.pw_name == container_user
+          - item.stat.mode == item.item.mode
+        fail_msg: >-
+          Expected {{ item.item.path }} owned by {{ container_user }} with mode
+          {{ item.item.mode }} on {{ inventory_hostname }}.
+      loop: "{{ zot_verify_stats.results | default([]) }}"
+      loop_control:
+        label: "{{ item.item.path }}"
+      tags:
+        - verify
+      when: not ansible_check_mode
+
+    - name: Read Zot config.json for syntax verification
+      become: true
+      ansible.builtin.slurp:
+        src: /var/zot/config.json
+      register: zot_verify_config_raw
+      tags:
+        - verify
+      when: not ansible_check_mode
+
+    - name: Verify Zot config.json parses as valid JSON with info logging
+      vars:
+        zot_verify_config: "{{ zot_verify_config_raw.content | b64decode | from_json }}"
+      ansible.builtin.assert:
+        that:
+          - zot_verify_config.http.port | string == '5000'
+          - zot_verify_config.log.level == 'info'
+        fail_msg: "Zot config.json failed validation on {{ inventory_hostname }}."
+      tags:
+        - verify
+      when: not ansible_check_mode

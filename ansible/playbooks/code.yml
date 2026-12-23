@@ -6,7 +6,7 @@
         name: dpkg_i_foo_deb.homelab.podman
         tasks_from: login
       vars:
-        podman_login_registry: '{{ registry_host }}.{{ internet_host }}:5000'
+        podman_login_registry: '{{ registry_host }}.{{ internet_host }}'
         podman_login_user: '{{ homelab_registry_user }}'
         podman_login_pass: '{{ homelab_registry_pass }}'
         podman_user: '{{ container_user }}'
@@ -20,7 +20,7 @@
       vars:
         quadlet_service_definition:
           name: code-server-personal
-          image: '{{ registry_host }}.{{ internet_host }}:5000/code-server-bmc:latest'
+          image: '{{ registry_host }}.{{ internet_host }}/code-server-bmc:latest'
           registry_user: '{{ homelab_registry_user }}'
           registry_pass: '{{ homelab_registry_pass }}'
           user: '{{ container_user }}'
@@ -43,7 +43,7 @@
       vars:
         quadlet_service_definition:
           name: 'code-server-personal-oauth2-proxy'
-          image: '{{ registry_host }}.{{ internet_host }}:5000/quay/oauth2-proxy/oauth2-proxy'
+          image: '{{ registry_host }}.{{ internet_host }}/quay/oauth2-proxy/oauth2-proxy'
           user: '{{ container_user }}'
           ports:
             - '4181:4181'

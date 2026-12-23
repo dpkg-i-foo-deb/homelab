@@ -11,7 +11,7 @@
         name: dpkg_i_foo_deb.homelab.podman
         tasks_from: login
       vars:
-        podman_login_registry: '{{ registry_host }}.{{ internet_host }}:5000'
+        podman_login_registry: '{{ registry_host }}.{{ internet_host }}'
         podman_login_user: '{{ homelab_registry_user }}'
         podman_login_pass: '{{ homelab_registry_pass }}'
         podman_user: '{{ container_user }}'
@@ -24,7 +24,7 @@
           - github.com/caddy-dns/cloudflare
           - github.com/corazawaf/coraza-caddy/v2
       containers.podman.podman_image:
-        name: '{{ registry_host }}.{{ internet_host }}:5000/caddy-bmc:latest'
+        name: '{{ registry_host }}.{{ internet_host }}/caddy-bmc:latest'
         state: build
         force: true
         push: true
@@ -36,7 +36,7 @@
       become: true
       become_user: '{{ container_user }}'
       containers.podman.podman_image:
-        name: '{{ registry_host }}.{{ internet_host }}:5000/code-server-bmc:latest'
+        name: '{{ registry_host }}.{{ internet_host }}/code-server-bmc:latest'
         state: build
         force: true
         push: true
@@ -66,7 +66,7 @@
       become: true
       become_user: '{{ container_user }}'
       containers.podman.podman_image:
-        name: '{{ registry_host }}.{{ internet_host }}:5000/ansible-woodpecker:latest'
+        name: '{{ registry_host }}.{{ internet_host }}/ansible-woodpecker:latest'
         state: build
         force: true
         push: true

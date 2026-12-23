@@ -191,7 +191,7 @@
         name: dpkg_i_foo_deb.homelab.podman
         tasks_from: login
       vars:
-        podman_login_registry: '{{ registry_host }}.{{ internet_host }}:5000'
+        podman_login_registry: '{{ registry_host }}.{{ internet_host }}'
         podman_login_user: '{{ homelab_registry_user }}'
         podman_login_pass: '{{ homelab_registry_pass }}'
         podman_user: '{{ container_user }}'
@@ -202,7 +202,7 @@
       vars:
         quadlet_service_definition:
           name: caddy
-          image: '{{ registry_host }}.{{ internet_host }}:5000/caddy-bmc:latest'
+          image: '{{ registry_host }}.{{ internet_host }}/caddy-bmc:latest'
           user: '{{ container_user }}'
           host_network: true
           volumes:

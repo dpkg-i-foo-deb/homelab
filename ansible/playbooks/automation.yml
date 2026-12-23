@@ -8,7 +8,7 @@
         name: dpkg_i_foo_deb.homelab.podman
         tasks_from: login
       vars:
-        podman_login_registry: '{{ registry_host }}.{{ internet_host }}:5000'
+        podman_login_registry: '{{ registry_host }}.{{ internet_host }}'
         podman_login_user: '{{ homelab_registry_user }}'
         podman_login_pass: '{{ homelab_registry_pass }}'
         podman_user: '{{ container_user }}'
@@ -63,7 +63,7 @@
       vars:
         quadlet_service_definition:
           name: woodpecker
-          image: '{{ registry_host }}.{{ internet_host }}:5000/dockerhub/woodpeckerci/woodpecker-server:v3'
+          image: '{{ registry_host }}.{{ internet_host }}/dockerhub/woodpeckerci/woodpecker-server:v3'
           registry_user: '{{ homelab_registry_user }}'
           registry_pass: '{{ homelab_registry_pass }}'
           user: '{{ container_user }}'
@@ -89,7 +89,7 @@
         quadlet_service_definition:
           name: woodpecker-agent
           command: agent
-          image: '{{ registry_host }}.{{ internet_host }}:5000/dockerhub/woodpeckerci/woodpecker-agent:v3'
+          image: '{{ registry_host }}.{{ internet_host }}/dockerhub/woodpeckerci/woodpecker-agent:v3'
           registry_user: '{{ homelab_registry_user }}'
           registry_pass: '{{ homelab_registry_pass }}'
           user: '{{ container_user }}'

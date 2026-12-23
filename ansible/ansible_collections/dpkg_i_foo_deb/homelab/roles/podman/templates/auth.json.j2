@@ -1,0 +1,7 @@
+{
+  "auths": {
+    "{{ podman_auth_registry }}": {
+      "auth": "{{ (podman_auth_username ~ ':' ~ podman_auth_password) | b64encode }}"
+    }
+  }
+}

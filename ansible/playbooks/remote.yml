@@ -8,7 +8,7 @@
         name: dpkg_i_foo_deb.homelab.podman
         tasks_from: login
       vars:
-        podman_login_registry: '{{ registry_host }}.{{ internet_host }}:443'
+        podman_login_registry: '{{ registry_host }}.{{ internet_host }}'
         podman_login_user: '{{ homelab_registry_user }}'
         podman_login_pass: '{{ homelab_registry_pass }}'
         podman_user: '{{ container_user }}'
@@ -19,7 +19,7 @@
       vars:
         quadlet_service_definition:
           name: termix
-          image: '{{ registry_host }}.{{ internet_host }}:443/ghcr/termix-ssh/termix:latest'
+          image: '{{ registry_host }}.{{ internet_host }}/ghcr/termix-ssh/termix:latest'
           user: '{{ container_user }}'
           ports: '8080:8080'
           volumes:

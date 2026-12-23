@@ -73,13 +73,17 @@ Per official `containers-auth.json(5)` documentation:
 - **Note on `latest`-tag auto-updates:** Do NOT implement Quadlet `.image`/timer changes here — document the chosen strategy (e.g., `podman auto-update` timer + `Label=io.containers.autoupdate=registry` vs Renovate/CI rebuild) as an input to the separate Quadlet overhaul task.
 - **Note on HA (Architecture Constraint):** No Kubernetes. If registry HA is desired in the future, run a secondary read-through Zot mirror container on `de-fsn1` via Podman + Caddy across Incus servers.
 
-## Open Questions for Review (Please Confirm Before `/openspec-apply-change`)
+## Confirmed Decisions & Research Findings (`2026-12-23`)
 
-1. **RBAC split:** Split Zot into `pull` (read-only) + `builder` (push/pull) accounts now, or keep a single rotated user for this PR?
-2. **`root` auth.json:** Should `roles/podman/` install `~/.config/containers/auth.json` for `bmc` only (default), or for both `bmc` and `root` on every container?
-3. **Zot image tag:** Keep `ghcr.io/project-zot/zot:latest` or pin to a specific release tag (e.g. `v2.1.x`)?
-4. **Caddy `:443` vs `coraza_waf`:** Confirm no false-positive Coraza WAF blocks occur on large image pushes (`PUT /v2/.../blobs/uploads/...`) when moving `build_images.yml` from `:5000` to `:443` (we'll verify this live in Phase 3 before dropping `:5000`!).
-5. **Standalone FOSS ACME DNS-01 issuer:** Tracked in `ROADMAP.md` as a separate evaluation (keeping Caddy as TLS issuer for now).
+1. **RBAC split (approved):** Read-only `pull` user for all workload containers + `builder`/`ci` push+pull user for `build_images.yml`, `bastion`, and Woodpecker CI. Template support is added behind `registry_rbac_enabled: false` until the user generates and vaults the new credentials in `host_vars/co-axm1-reg/vault.yml` (preventing lockout).
+2. **Zot image tag analysis (`ghcr.io/project-zot/zot`):** Zot publishes **no `release` tag** — only `latest`, major **`v2`**, and exact semver tags (currently `v2.1.24`). **Using `:v2`** provides automatic stable `v2.x` updates (including security fixes such as CVE-2026-31801 fixed in `v2.1.15+`) without jumping blindly to a breaking major version.
+3. **Can Zot be distributed across AZs without Kubernetes? YES — two official modes:**
+   - **Active/active or active/standby `sync` (recommended for this homelab):** Each AZ runs a standalone Zot Podman container with its own local `/blobs` storage behind its local Caddy, using Zot's built-in `sync` extension to mirror the peer instance periodically or on demand. Zero K8s, zero shared storage SPOF; small sync-poll lag window between pushes and mirror visibility.
+   - **Scale-out clustering (`v2.1.0+`):** Stateless replicas with shared S3 + Redis/shared cache (works on bare metal without K8s, but introduces a shared S3 dependency). Tracked as a follow-up in `openspec/ROADMAP.md`.
+4. **No Docker Hub / Docker Registry (last resort):** Recorded in `AGENTS.md` and `openspec/config.yaml`. Prefer Zot → `ghcr.io` / `quay.io` / other registries; Docker Hub is last resort.
+5. **Chicken-and-egg bootstrap images:** Critical services like **Caddy** and **Zot** must be pullable from public registries without depending on private Zot auth (or Zot behind Caddy). Zot already pulls from `ghcr.io/project-zot/zot:v2`; publishing `caddy-bmc` publicly to `ghcr.io` is tracked as a follow-up in `openspec/ROADMAP.md`.
+6. **Keep Caddy for all TLS:** Confirmed; standalone FOSS ACME DNS-01 evaluation stays in `openspec/ROADMAP.md`.
+7. **Nuke `:5000` after testing `:443`:** All callers are unified on bare `registry.baremetalcloud.org` first while Caddy's `:5000` block remains active strictly until the operator verifies `:443` pulls/pushes live — then remove `:5000` in one clean follow-up commit.
 
 ## Risks & Mitigations
 

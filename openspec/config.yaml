@@ -11,7 +11,7 @@ skillsScope: project
 #     Write all artifacts in Spanish
 
 context: |
-  No Kubernetes (k8s/k3s/microk8s/k0s) is allowed. Prefer FOSS software with pragmatic exceptions (e.g., Google Antigravity, Cloudflare DNS). Implement HA via Caddy and Podman containers across Incus servers.
+  No Kubernetes (k8s/k3s/microk8s/k0s) is allowed. Prefer FOSS software with pragmatic exceptions (e.g., Google Antigravity, Cloudflare DNS). Implement HA via Caddy and Podman containers across Incus servers. Avoid Docker Hub / Docker Registry (last resort after Zot, ghcr.io, quay.io). Keep critical bootstrap images (e.g., Caddy, Zot) pullable from public registries to avoid chicken-and-egg deadlocks.
 
 rules:
   tasks:

@@ -10,3 +10,26 @@
     update_cache: true
     name: podman
     state: present
+
+- name: Configure persistent Podman registry auth for container user
+  ansible.builtin.include_tasks: auth.yml
+  vars:
+    podman_auth_target_user: "{{ podman_auth_user }}"
+  when:
+    - podman_auth_username | length > 0
+    - podman_auth_password | length > 0
+
+- name: Configure persistent Podman registry auth for root
+  ansible.builtin.include_tasks: auth.yml
+  vars:
+    podman_auth_target_user: root
+  when:
+    - podman_auth_install_root | bool
+    - podman_auth_username | length > 0
+    - podman_auth_password | length > 0
+
+- name: Verify persistent Podman registry auth
+  ansible.builtin.import_tasks: verify.yml
+  tags:
+    - verify
+  when: not ansible_check_mode

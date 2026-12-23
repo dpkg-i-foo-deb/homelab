@@ -1,0 +1,8 @@
+---
+podman_auth_registry: "{{ registry_url | default('registry.baremetalcloud.org') }}"
+podman_auth_username: ''
+podman_auth_password: ''
+podman_auth_user: "{{ container_user | default('bmc') }}"
+podman_auth_install_root: false
+podman_auth_file_mode: '0600'
+podman_auth_dir_mode: '0700'

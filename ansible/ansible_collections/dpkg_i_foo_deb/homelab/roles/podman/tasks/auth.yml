@@ -1,0 +1,25 @@
+---
+- name: Resolve target user home directory for persistent Podman auth
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ podman_auth_target_user }}"
+  register: podman_auth_passwd
+
+- name: Ensure persistent Podman config directory exists for {{ podman_auth_target_user }}
+  become: true
+  ansible.builtin.file:
+    path: "{{ podman_auth_passwd.ansible_facts.getent_passwd[podman_auth_target_user][4] }}/.config/containers"
+    state: directory
+    owner: "{{ podman_auth_target_user }}"
+    group: "{{ podman_auth_target_user }}"
+    mode: "{{ podman_auth_dir_mode }}"
+
+- name: Deploy persistent Podman auth.json for {{ podman_auth_target_user }}
+  become: true
+  no_log: true
+  ansible.builtin.template:
+    src: auth.json.j2
+    dest: "{{ podman_auth_passwd.ansible_facts.getent_passwd[podman_auth_target_user][4] }}/.config/containers/auth.json"
+    owner: "{{ podman_auth_target_user }}"
+    group: "{{ podman_auth_target_user }}"
+    mode: "{{ podman_auth_file_mode }}"

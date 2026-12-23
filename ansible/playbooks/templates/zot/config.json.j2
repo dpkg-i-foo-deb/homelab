@@ -34,10 +34,37 @@
       "htpasswd": {
         "path": "/etc/zot/htpass"
       }
-    }
+    }{% if registry_rbac_enabled | default(false) | bool %},
+    "accessControl": {
+      "repositories": {
+        "**": {
+          "policies": [
+            {
+              "users": [
+                "{{ registry_pull_user }}"
+              ],
+              "actions": [
+                "read"
+              ]
+            },
+            {
+              "users": [
+                "{{ registry_builder_user }}"
+              ],
+              "actions": [
+                "read",
+                "create",
+                "update",
+                "delete"
+              ]
+            }
+          ]
+        }
+      }
+    }{% endif %}
   },
   "log": {
-    "level": "debug"
+    "level": "info"
   },
   "extensions": {
     "search": {
