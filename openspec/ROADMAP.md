@@ -11,7 +11,7 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
 
 ## High Priority
 
-- [ ] **Expose `co-axm1` Caddy (`80`/`443`) to the home LAN** — add chained native `incus_network_forward` rules (`192.168.8.10:80/443` → `10.240.0.242:80/443` → `10.0.5.10:80/443`, TCP+UDP) and update the 5 `customDNS.mapping` entries in `ansible/playbooks/templates/blocky/config.yml.j2` to `192.168.8.10`. *(Origin: `linux-bridge-2-ovn`)*
+- [x] **Expose `co-axm1` Caddy (`80`/`443`) to the home LAN** — add chained native `incus_network_forward` rules (`192.168.8.10:80/443` → `10.240.0.242:80/443` → `10.0.5.10:80/443`, TCP+UDP) and update `customDNS.mapping` in `ansible/playbooks/templates/blocky/config.yml.j2` (split-horizon: `dns-home`/`dns-vpn` → `192.168.8.10`, `dns-lab` → `10.0.5.10`). *(Completed in [`2026-12-23-expose-co-axm1-caddy-lan`](changes/archive/2026-12-23-expose-co-axm1-caddy-lan/tasks.md).)*
 
 ## Networking, DNS & OVN
 
@@ -60,6 +60,7 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
 - [ ] **Migrate container databases to a single HA distributed datastore** — consolidate databases across `co-axm1` and `de-fsn1`. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Migrate the current note management service (Trilium)** — evaluate and migrate to a better replacement. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Review and improve Zot registry deployment** — persist Podman credentials in system containers and configure automated updates for containers tracking the `latest` tag. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Remove Last.fm configuration from Navidrome and request account removal** — drop Last.fm API credentials/integration from Navidrome (`co-axm1-media`) and request account deletion with Last.fm (now charges for API usage).
 
 ---
 

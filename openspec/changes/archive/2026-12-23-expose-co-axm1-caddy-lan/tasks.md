@@ -38,4 +38,4 @@
   - `dig +short @10.0.2.5 personal.code.baremetalcloud.org` → `10.0.5.10` (`dns-lab`).
 - [x] 4.3 Verify LAN HTTP/HTTPS access (`curl -sSI --resolve personal.code.baremetalcloud.org:443:192.168.8.10 https://personal.code.baremetalcloud.org` → `HTTP/2 302`, `alt-svc: h3=":443"; ma=2592000`, `server: Caddy`) and confirm `co-axm1` containers (e.g., `code`) still reach `registry.baremetalcloud.org:5000` over `10.0.5.10` (`HTTP/1.0 400 Bad Request` on plain HTTP confirms TLS Caddy port `5000` is reachable). *(Verified `2026-12-23`.)*
 - [x] 4.4 Confirm `tofu -chdir=infra/environments/cube-server plan` reports zero unexpected drift on the modified forwards. *(Verified `2026-12-23`: `No changes` on both.)*
-- [ ] 4.5 Sync `co-axm1-lan-ingress` into `openspec/specs/`, archive `expose-co-axm1-caddy-lan`, and check off the High Priority item in `openspec/ROADMAP.md`.
+- [x] 4.5 Sync `co-axm1-lan-ingress` into `openspec/specs/`, archive `expose-co-axm1-caddy-lan`, and check off the High Priority item in `openspec/ROADMAP.md`. *(Synced & archived `2026-12-23`.)*
