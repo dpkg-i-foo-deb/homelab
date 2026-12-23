@@ -333,3 +333,47 @@
         use_template_scope: false
         use_template_mappers: false
         always_display_in_console: true
+
+    - name: Ensure Zot Registry service is registered as a client
+      middleware_automation.keycloak.keycloak_client:
+        auth_client_id: admin-cli
+        auth_keycloak_url: 'https://{{ auth_host }}.{{ internet_host }}'
+        auth_realm: master
+        auth_username: '{{ security_keycloak_admin_user }}'
+        auth_password: '{{ security_keycloak_admin_password }}'
+        state: present
+        realm: '{{ homelab_realm }}'
+        client_id: "{{ registry_oidc_client_id | default('zot') }}"
+        name: "{{ registry_oidc_client_id | default('zot') }}"
+        description: 'Zot Container Registry'
+        base_url: 'https://{{ registry_host }}.{{ internet_host }}'
+        enabled: true
+        client_authenticator_type: client-secret
+        secret: '{{ registry_oidc_client_secret }}'
+        redirect_uris:
+          - 'https://{{ registry_host }}.{{ internet_host }}/zot/auth/callback/oidc'
+        bearer_only: false
+        consent_required: false
+        standard_flow_enabled: true
+        implicit_flow_enabled: false
+        direct_access_grants_enabled: false
+        service_accounts_enabled: false
+        authorization_services_enabled: false
+        public_client: false
+        frontchannel_logout: false
+        protocol: openid-connect
+        protocol_mappers:
+          - config:
+              included.client.audience: "{{ registry_oidc_client_id | default('zot') }}"
+              access.token.claim: 'true'
+              id.token.claim: 'true'
+            name: "{{ registry_oidc_client_id | default('zot') }}-audience"
+            protocol: openid-connect
+            protocolMapper: oidc-audience-mapper
+        full_scope_allowed: false
+        node_re_registration_timeout: -1
+        use_template_config: false
+        use_template_scope: false
+        use_template_mappers: false
+        always_display_in_console: true
+      when: registry_oidc_enabled | default(false) | bool
