@@ -67,10 +67,9 @@ Incus **rejects hot-plugging `tmpfs:` disk devices on running containers**:
 Therefore, do **NOT** run an untargeted `tofu apply` across live containers. Roll out **one container (or small safe group) at a time**:
 
 1. **Stop** the target instance (`incus stop <instance-name>` on its hypervisor).
-2. **Apply OpenTofu** scoped to that instance (`tofu apply -target=...`).
-3. **Start** the instance (`incus start <instance-name>`).
-4. **Run `base.yml --limit <inventory-host>`** (deploys `10-homelab.conf`, runs `systemd-tmpfiles`, restarts `systemd-journald`, and verifies `findmnt` = `tmpfs` + `journalctl --user -n 1` works as `bmc`).
-5. **Confirm** `journalctl --user -u <service>` works as `bmc` before moving to the next container.
+2. **Apply OpenTofu** scoped to that instance (`tofu apply -target=...`). *(The `lxc/incus` provider automatically restarts the instance after applying changes.)*
+3. **Run `base.yml --limit <inventory-host>`** (deploys `10-homelab.conf`, flushes handlers to restart `systemd-journald`, and verifies `findmnt` = `tmpfs` + `journalctl --user -n 1` works as `bmc`).
+4. **Confirm** `journalctl --user -u <service>` works as `bmc` before moving to the next container.
 
 ### Safe Rollout Order
 - **Wave 1 (Canary — low risk):** `de-fsn1-reg` (`registry` on `hetzner-vps`; `co-axm1-reg` covers Zot via active-active Caddy failover).

@@ -42,3 +42,6 @@
       - /var/log/journal
   changed_when: false
   check_mode: false
+
+- name: Apply journald configuration changes before verification runs
+  ansible.builtin.meta: flush_handlers
