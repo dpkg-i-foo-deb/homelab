@@ -1,0 +1,17 @@
+---
+- name: Initialize journal directory and restart systemd-journald
+  become: true
+  ansible.builtin.command:
+    argv:
+      - systemd-tmpfiles
+      - --create
+      - --prefix
+      - /var/log/journal
+  changed_when: false
+  notify: Restart systemd-journald
+
+- name: Restart systemd-journald
+  become: true
+  ansible.builtin.systemd_service:
+    name: systemd-journald
+    state: restarted

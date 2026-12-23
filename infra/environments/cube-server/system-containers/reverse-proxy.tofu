@@ -78,6 +78,15 @@ resource "incus_instance" "reverse_proxy" {
       source = "tmpfs:"
     }
   }
+
+  device {
+    name = "journal"
+    type = "disk"
+    properties = {
+      path   = "/var/log/journal"
+      source = "tmpfs:"
+    }
+  }
 }
 
 

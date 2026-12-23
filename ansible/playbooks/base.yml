@@ -9,13 +9,6 @@
           - { path: '/home/{{ container_user }}/.bashrc', owner: '{{ container_user }}' }
           - { path: '/root/.bashrc', owner: 'root' }
 
-    - name: Ensure users can read journal logs
-      become: true
-      ansible.builtin.user:
-        name: "{{ container_user }}"
-        groups: "sudo,adm,systemd-journal"
-        append: true
-
 - name: Configure SSH keys
   hosts: all
   tasks:

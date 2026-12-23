@@ -87,6 +87,15 @@ resource "incus_instance" "dns_home" {
     }
   }
 
+  device {
+    name = "journal"
+    type = "disk"
+    properties = {
+      path   = "/var/log/journal"
+      source = "tmpfs:"
+    }
+  }
+
 }
 
 resource "incus_instance" "dns_vpn" {

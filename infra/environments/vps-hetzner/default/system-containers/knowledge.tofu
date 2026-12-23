@@ -76,4 +76,13 @@ resource "incus_instance" "knowledge" {
       source = "tmpfs:"
     }
   }
+
+  device {
+    name = "journal"
+    type = "disk"
+    properties = {
+      path   = "/var/log/journal"
+      source = "tmpfs:"
+    }
+  }
 }

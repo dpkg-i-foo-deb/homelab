@@ -1,0 +1,44 @@
+---
+- name: Ensure container user belongs to sudo, adm, and systemd-journal groups
+  become: true
+  ansible.builtin.user:
+    name: "{{ container_user }}"
+    groups: "sudo,adm,systemd-journal"
+    append: true
+
+- name: Ensure systemd-journald drop-in directory exists
+  become: true
+  ansible.builtin.file:
+    path: /etc/systemd/journald.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Configure RAM-backed persistent journald with SplitMode=uid
+  become: true
+  ansible.builtin.copy:
+    dest: /etc/systemd/journald.conf.d/10-homelab.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      # Managed by Ansible (dpkg_i_foo_deb.homelab.base).
+      # /var/log/journal is mounted on tmpfs (zero NVMe writes); Storage=persistent
+      # enables native SplitMode=uid (user-<uid>.journal) for non-root journalctl --user.
+      [Journal]
+      Storage=persistent
+      SplitMode=uid
+      SystemMaxUse=100M
+  notify: Initialize journal directory and restart systemd-journald
+
+- name: Ensure /var/log/journal directory and ACLs are initialized
+  become: true
+  ansible.builtin.command:
+    argv:
+      - systemd-tmpfiles
+      - --create
+      - --prefix
+      - /var/log/journal
+  changed_when: false
+  check_mode: false

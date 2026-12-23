@@ -5,6 +5,9 @@
 - name: Install packages
   ansible.builtin.import_tasks: packages.yml
 
+- name: Configure journald and journal group access
+  ansible.builtin.import_tasks: journald.yml
+
 - name: Podman configuration
   ansible.builtin.import_role:
     name: dpkg_i_foo_deb.homelab.podman

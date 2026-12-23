@@ -78,4 +78,13 @@ resource "incus_instance" "monitoring" {
       source = "tmpfs:"
     }
   }
+
+  device {
+    name = "journal"
+    type = "disk"
+    properties = {
+      path   = "/var/log/journal"
+      source = "tmpfs:"
+    }
+  }
 }
