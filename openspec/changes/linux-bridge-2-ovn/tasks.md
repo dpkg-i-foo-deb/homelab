@@ -78,4 +78,10 @@
 - Propose a future OpenSpec change to **apply the canonical hostname naming schema across every server** and adjust their bash prompts accordingly.
 - Propose a future OpenSpec change to **add local DNS resolution in Blocky for all canonical server hostnames** (`<hostname>.baremetalcloud.org` matching the naming schema).
 - Propose a future OpenSpec change to **renumber/migrate networks to a clearer subnet allocation scheme** (replacing confusing `2xx` ranges such as `10.0.251.0/24`–`10.0.254.0/24` and `10.24x.0.0/24`).
+- Propose a future OpenSpec change to **rename `co-axm1` `reverse_proxy` to `dmz`** to match `de-fsn1` (`vps-hetzner`), simplifying cross-site OVN-IC peering onto the standard `ovn-ic` integration (and retiring the `ovn-ic-peer` workaround).
+- Propose a future OpenSpec change for a **security audit & credential rotation**: analyze and rotate Incus TLS certificates, Ansible Vault passwords, and automation/CI-pipeline SSH keys and secrets.
+- Propose a future OpenSpec change to **harden the Ansible automation user**: ensure passwordless `sudo` while enforcing that only the exact SSH public keys declared in the repository are authorized (`exclusive`).
+- Propose a future OpenSpec change to **trim systemd services in system containers**: audit running units, identify services that can be disabled/removed, and update cloud-init templates accordingly.
+- Propose a future OpenSpec change to **review and optimize `tmpfs` mounts in system containers**: move ephemeral/disposable mountpoints to RAM (`tmpfs`) to improve performance safely.
+- Propose a future OpenSpec change to **enable ZRAM on both hypervisors** (`co-axm1-hv-01`, `de-fsn1-hv-01`) with safe, conservative defaults.
 - Archive `linux-bridge-2-ovn` once Phase 8 passes.
