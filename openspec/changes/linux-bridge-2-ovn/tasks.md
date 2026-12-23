@@ -55,8 +55,8 @@
 > **Updated direction (`2026-12-23`):** Because `transit` and both `vpn-gateway` containers primarily existed to mesh legacy bridges via WireGuard tunnels (`wg_proxy`, `wg_mon`, `wg_mgmt`, `wg_admin`), confirm no external client depends on `51820–51823/udp` and then **decommission `transit` and both `vpn-gateway` containers** (keeping Headscale `vpn` on `trusted`).
 
 - [x] 7.1 Confirm Phases 1–6 are completely verified and check `wg show` on `de-fsn1-vpn-gw` / `bastion` to confirm `decommission` is safe. *(Verified `2026-12-23`: `de-fsn1-vpn-gw` has active `wg_admin`, `wg_mgmt`, `wg_proxy` handshakes and `co-axm1-bastion` has active `wg_admin`; user explicitly approved decommissioning both `vpn-gateway` containers and both `transit` bridges — rescue VPN will be recreated properly in a future OpenSpec spec.)*
-- [ ] 7.2 **(`de-fsn1` `transit` + `vpn-gateway`)** Stop/delete `vpn-gateway` and legacy `transit` bridge, remove `vpn-gateway.tofu` / `transit.tofu` references (including `51820–51823/udp` proxy bindings and `hosts.yaml` entry).
-- [ ] 7.3 **(`co-axm1` `transit` + `vpn-gateway`)** Stop/delete `vpn-gateway` and legacy `transit` bridge, remove `vpn-gateway.tofu` / `transit.tofu` / `acls/vpn_gateway.tofu` references and `hosts.yaml` entry.
+- [x] 7.2 **(`de-fsn1` `transit` + `vpn-gateway`)** Stop/delete `vpn-gateway` and legacy `transit` bridge, remove `vpn-gateway.tofu` / `transit.tofu` references (including `51820–51823/udp` proxy bindings and `hosts.yaml` entry). *(Verified `2026-12-23`: `vpn-gateway` deleted, `transit` deleted, `incus network list` shows only OVN networks + `ovn-uplink`.)*
+- [x] 7.3 **(`co-axm1` `transit` + `vpn-gateway`)** Stop/delete `vpn-gateway` and legacy `transit` bridge, remove `vpn-gateway.tofu` / `transit.tofu` / `acls/` module references and `hosts.yaml` entry. *(Verified `2026-12-23`: `vpn-gateway` deleted, `transit` deleted, `incus network list` shows only OVN networks + `ovn-uplink`; legacy `cube-server/acls/` module removed cleanly so OpenTofu reaches zero drift — fresh distributed OVN ACLs deferred to follow-up spec.)*
 
 ## 8. Final Fleet Verification & Cleanup
 
@@ -66,9 +66,9 @@
 
 ## Workflow follow-up (Future OpenSpec Specs)
 
-- **[HIGH PRIORITY]** Legacy bridge & NetworkManager cleanup + OVN coexistence audit: remove leftover NetworkManager rules created for legacy Linux bridges and verify NetworkManager won't interfere with OVN/OVS/Geneve interfaces (`ovn-uplink`, `br-int`, `ovn-*`, `veth*`, `wg-ovn`) over time.
+- **[HIGH PRIORITY]** Legacy bridge, WireGuard & NetworkManager cleanup + OVN coexistence audit: remove leftover NetworkManager rules created for legacy Linux bridges; clean up unused WireGuard tunnels (e.g., `wg_rescue`, `wg_admin`, legacy peer configs), stale network links, routes, and routing tables on both hypervisors and containers (preserving active `wg-ovn` and OVN/OVS state); and verify NetworkManager won't interfere with OVN/OVS/Geneve interfaces (`ovn-uplink`, `br-int`, `ovn-*`, `veth*`, `wg-ovn`) over time.
 - **[HIGH PRIORITY]** Expose `co-axm1` Caddy (`80`/`443`) to home LAN via chained native `incus_network_forward` (`192.168.8.10:80/443` → `10.240.0.242:80/443` → `10.0.5.10:80/443` TCP+UDP) and update the 5 `customDNS.mapping` entries in `ansible/playbooks/templates/blocky/config.yml.j2` to `192.168.8.10`.
-- Propose a dedicated follow-up OpenSpec change for **distributed Incus OVN Network ACLs** replacing the removed `security.port_isolation` flags.
+- Propose a dedicated follow-up OpenSpec change for **distributed Incus OVN Network ACLs** (replacing the removed `security.port_isolation` flags and legacy `cube-server/acls/` module).
 - Propose a future OpenSpec change to **enforce Blocky DNS usage on `de-fsn1` (`vps-hetzner`) instances** (`dns.nameservers` pointing to Blocky rather than external defaults).
 - Propose a future OpenSpec change to **migrate container databases to a single highly available, distributed datastore** spanning `co-axm1` and `de-fsn1`.
 - Propose a future OpenSpec change to **re-create the rescue WireGuard VPN properly** (replacing the retired `vpn-gateway` `wg_admin` setup).
