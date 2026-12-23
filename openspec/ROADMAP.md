@@ -11,6 +11,7 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
 
 ## High Priority
 
+- [x] **Hypervisor OOB audit, universal Ethernet/USB DHCP resilience & `powertop` fix** — physical forensic audit of `co-axm1-hv-01`'s `RX: 0` outage after `GL-MT6000` reboot, permanent root-cause fix in `roles/incus_server/`, universal auto-DHCP (infinite retry + link-local fallback) on every physical Ethernet and USB network/tethering interface (without affecting OVN/OVS/`wg-ovn`), primary uplink route-metric pin (`100` vs fallback `600`), bare-metal NIC/USB runtime-PM protection, and fault-injection/reboot tests. *(Completed in [`2026-12-23-hypervisor-oob-dhcp-resilience`](changes/archive/2026-12-23-hypervisor-oob-dhcp-resilience/tasks.md).)*
 - [x] **Expose `co-axm1` Caddy (`80`/`443`) to the home LAN** — add chained native `incus_network_forward` rules (`192.168.8.10:80/443` → `10.240.0.242:80/443` → `10.0.5.10:80/443`, TCP+UDP) and update `customDNS.mapping` in `ansible/playbooks/templates/blocky/config.yml.j2` (split-horizon: `dns-home`/`dns-vpn` → `192.168.8.10`, `dns-lab` → `10.0.5.10`). *(Completed in [`2026-12-23-expose-co-axm1-caddy-lan`](changes/archive/2026-12-23-expose-co-axm1-caddy-lan/tasks.md).)*
 
 ## Networking, DNS & OVN
@@ -50,7 +51,8 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
 - [ ] **Trim systemd services in system containers** — audit running units, disable/remove unnecessary services, and update cloud-init templates accordingly. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Review and optimize `tmpfs` mounts in system containers** — move ephemeral/disposable mountpoints to RAM (`tmpfs`) to improve performance safely. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Enable ZRAM on both hypervisors** (`co-axm1-hv-01`, `de-fsn1-hv-01`) with safe, conservative defaults. *(Origin: `linux-bridge-2-ovn`)*
-- [ ] **Evaluate `powertop` & low-power tuning on `co-axm1-hv-01`** — check whether `powertop` (`ansible/playbooks/hypervisor.yml`) is actually needed and apply safe low-power adjustments without risking NIC drops on `enp4s0`. *(Origin: `network-cleanup-and-nm-hardening`)*
+- [x] **Evaluate `powertop` on `co-axm1-hv-01`** — confirmed `powertop --auto-tune` caused the `RTL8125`/`r8169` runtime-PM wedge after router reboot; removed from `ansible/playbooks/hypervisor.yml` and stopped/disabled in `roles/incus_server/`. *(Completed in [`2026-12-23-hypervisor-oob-dhcp-resilience`](changes/archive/2026-12-23-hypervisor-oob-dhcp-resilience/tasks.md).)*
+- [ ] **Safe low-power tuning on `co-axm1-hv-01` (ASPM/CPU governor) without NIC runtime PM** — apply safe power-saving adjustments while keeping PCIe Ethernet/USB network devices at `power/control=on`. *(Origin: `network-cleanup-and-nm-hardening`, `hypervisor-oob-dhcp-resilience`)*
 - [ ] **Ensure `journalctl` captures logs from containers** — establish consistent container → journald forwarding and retention. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Overhaul and harden systemd Quadlet usage** — audit and improve `roles/quadlet_service` across the fleet, including proper `.image` / `.volume` Quadlet units, container logging integration (`journald` / log drivers), and reliable restart/reload semantics (e.g., avoid unconditional restarts on every Ansible run).
 - [ ] **Re-deploy Grafana plus tracing and logging** — restore full observability stack on the homelab. *(Origin: `linux-bridge-2-ovn`)*

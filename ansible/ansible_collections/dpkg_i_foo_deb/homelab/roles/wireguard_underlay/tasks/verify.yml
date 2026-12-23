@@ -269,3 +269,18 @@
          | select('match', '^' ~ (wg_interface | regex_escape) ~ ':(?!unmanaged$).*')
          | list }}.
   when: wg_verify_nm_active | bool
+
+- name: Verify physical and USB Ethernet interfaces remain managed
+  ansible.builtin.assert:
+    that:
+      - >-
+        (wg_verify_nm_devices.stdout_lines
+         | select('match', '^(enp|eno|ens|enx|eth|usb)[^:]*:unmanaged$')
+         | list | length) == 0
+    fail_msg: >-
+      Physical/USB Ethernet interface(s) unexpectedly unmanaged on
+      {{ inventory_hostname }}:
+      {{ wg_verify_nm_devices.stdout_lines
+         | select('match', '^(enp|eno|ens|enx|eth|usb)[^:]*:unmanaged$')
+         | list }}.
+  when: wg_verify_nm_active | bool

@@ -340,3 +340,18 @@
          | select('match', '^(br-int|ovs-system|ovn-uplink|incusovn.*|genev_sys_.*|veth.*|tap.*|ovn-.*):(?!unmanaged$).*')
          | list }}.
   when: ovn_ic_verify_nm_active | bool
+
+- name: Verify physical and USB Ethernet interfaces remain managed
+  ansible.builtin.assert:
+    that:
+      - >-
+        (ovn_ic_verify_nm_devices.stdout_lines
+         | select('match', '^(enp|eno|ens|enx|eth|usb)[^:]*:unmanaged$')
+         | list | length) == 0
+    fail_msg: >-
+      Physical/USB Ethernet interface(s) unexpectedly unmanaged on
+      {{ inventory_hostname }}:
+      {{ ovn_ic_verify_nm_devices.stdout_lines
+         | select('match', '^(enp|eno|ens|enx|eth|usb)[^:]*:unmanaged$')
+         | list }}.
+  when: ovn_ic_verify_nm_active | bool

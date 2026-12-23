@@ -1,0 +1,23 @@
+# Managed by Ansible (dpkg_i_foo_deb.homelab.incus_server).
+# Do not edit manually; changes will be overwritten.
+#
+# Guarantee every physical Ethernet and USB network/tethering interface stays
+# auto-activated with infinite DHCP retries, link-local fallback (for direct
+# cable rescue without a DHCP server), and a fallback route metric (600).
+# Declared primary uplinks are pinned per-profile by
+# roles/incus_server/tasks/oob_primary_metric.yml (a per-profile
+# ipv4.route-metric overrides this fallback 600).
+#
+# OVS, OVN, Geneve, Incus, veth, tap, and WireGuard interfaces remain excluded
+# and are kept unmanaged by roles/ovn_ic and roles/wireguard_underlay.
+
+[main]
+no-auto-default=
+autoconnect-retries-default=0
+
+[connection-ethernet-oob-resilience]
+match-device=type:ethernet{% for pat in incus_oob_nm_exclude_patterns %},except:interface-name:{{ pat }}{% endfor %}
+
+ipv4.dhcp-timeout=2147483647
+ipv4.link-local=4
+ipv4.route-metric=600
