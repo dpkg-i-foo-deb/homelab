@@ -58,20 +58,22 @@
   handle /oauth2/* {
     reverse_proxy {args[0]}
   }
-  forward_auth {args[0]} {
-    uri /oauth2/auth
-    copy_headers Authorization
+  handle {
+    forward_auth {args[0]} {
+      uri /oauth2/auth
+      copy_headers Authorization
 
-    @bad status 401
-    handle_response @bad {
-      redir * /oauth2/start
+      @bad status 401
+      handle_response @bad {
+        redir * /oauth2/start
+      }
     }
-  }
 
-  reverse_proxy {args[1]} {
-    transport http {
-      tls
-      tls_insecure_skip_verify
+    reverse_proxy {args[1]} {
+      transport http {
+        tls
+        tls_insecure_skip_verify
+      }
     }
   }
 }
