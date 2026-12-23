@@ -74,4 +74,7 @@
 - Propose a future OpenSpec change to **re-create the rescue WireGuard VPN properly** (replacing the retired `vpn-gateway` `wg_admin` setup).
 - Propose a future OpenSpec change to **integrate the GL.iNet router (`192.168.8.1`)** into the homelab setup (reachable from Termix, manageable via Ansible, and attached to the rescue WireGuard VPN).
 - Propose a future OpenSpec change to **refactor Incus projects**: migrate live instances from `default` into `production`, create `research-and-development` for disposable experimentation/breakage, and create `testing` as a full mirror/copy of the homelab for pre-production validation.
+- Propose a future OpenSpec change to **silence Ansible interpreter/deprecation warnings fleet-wide** (pin `interpreter_python` across inventory/`ansible.cfg` and eliminate recurring `discovered_interpreter_python` / callback deprecation warnings cleanly).
+- Propose a future OpenSpec change to **apply the canonical hostname naming schema across every server** and adjust their bash prompts accordingly.
+- Propose a future OpenSpec change to **add local DNS resolution in Blocky for all canonical server hostnames** (`<hostname>.baremetalcloud.org` matching the naming schema).
 - Archive `linux-bridge-2-ovn` once Phase 8 passes.
