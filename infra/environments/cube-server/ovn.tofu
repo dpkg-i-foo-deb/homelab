@@ -349,3 +349,53 @@ resource "incus_network_peer" "reverse_proxy_edge_remote" {
   description        = "Remote OVN-IC peering between co-axm1 reverse_proxy and de-fsn1 dmz (also provides return routes to remote management/trusted)"
 }
 
+resource "incus_network_peer" "untrusted_to_management" {
+  name           = "management-peer"
+  network        = module.networks.untrusted.name
+  type           = "local"
+  target_network = module.networks.management.name
+  target_project = "default"
+  description    = "Local peering from untrusted to management"
+}
+
+resource "incus_network_peer" "management_to_untrusted" {
+  name           = "untrusted-peer"
+  network        = module.networks.management.name
+  type           = "local"
+  target_network = module.networks.untrusted.name
+  target_project = "default"
+  description    = "Local peering from management to untrusted"
+}
+
+resource "incus_network_peer" "dns_to_de_management_remote" {
+  name               = "dns-mgmt"
+  network            = module.networks.dns.name
+  type               = "remote"
+  target_integration = incus_network_integration.ovn_ic_peer.name
+  description        = "Remote OVN-IC peering between co-axm1 dns and de-fsn1 management (Termix)"
+}
+
+resource "incus_network_peer" "monitoring_to_de_management_remote" {
+  name               = "monitoring-mgmt"
+  network            = module.networks.monitoring.name
+  type               = "remote"
+  target_integration = incus_network_integration.ovn_ic_peer.name
+  description        = "Remote OVN-IC peering between co-axm1 monitoring and de-fsn1 management (Termix)"
+}
+
+resource "incus_network_peer" "torrent_to_de_management_remote" {
+  name               = "torrent-mgmt"
+  network            = module.networks.torrent.name
+  type               = "remote"
+  target_integration = incus_network_integration.ovn_ic_peer.name
+  description        = "Remote OVN-IC peering between co-axm1 torrent and de-fsn1 management (Termix)"
+}
+
+resource "incus_network_peer" "untrusted_to_de_management_remote" {
+  name               = "untrusted-mgmt"
+  network            = module.networks.untrusted.name
+  type               = "remote"
+  target_integration = incus_network_integration.ovn_ic_peer.name
+  description        = "Remote OVN-IC peering between co-axm1 untrusted and de-fsn1 management (Termix)"
+}
+

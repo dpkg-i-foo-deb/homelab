@@ -197,3 +197,35 @@ resource "incus_network_peer" "dmz_edge_remote" {
   description        = "Remote OVN-IC peering between de-fsn1 dmz and co-axm1 reverse_proxy (also provides return routes to remote management/trusted)"
 }
 
+resource "incus_network_peer" "management_to_co_dns_remote" {
+  name               = "dns-mgmt"
+  network            = module.networks.management.name
+  type               = "remote"
+  target_integration = incus_network_integration.ovn_ic_peer.name
+  description        = "Remote OVN-IC peering between de-fsn1 management (Termix) and co-axm1 dns"
+}
+
+resource "incus_network_peer" "management_to_co_monitoring_remote" {
+  name               = "monitoring-mgmt"
+  network            = module.networks.management.name
+  type               = "remote"
+  target_integration = incus_network_integration.ovn_ic_peer.name
+  description        = "Remote OVN-IC peering between de-fsn1 management (Termix) and co-axm1 monitoring"
+}
+
+resource "incus_network_peer" "management_to_co_torrent_remote" {
+  name               = "torrent-mgmt"
+  network            = module.networks.management.name
+  type               = "remote"
+  target_integration = incus_network_integration.ovn_ic_peer.name
+  description        = "Remote OVN-IC peering between de-fsn1 management (Termix) and co-axm1 torrent"
+}
+
+resource "incus_network_peer" "management_to_co_untrusted_remote" {
+  name               = "untrusted-mgmt"
+  network            = module.networks.management.name
+  type               = "remote"
+  target_integration = incus_network_integration.ovn_ic_peer.name
+  description        = "Remote OVN-IC peering between de-fsn1 management (Termix) and co-axm1 untrusted"
+}
+
