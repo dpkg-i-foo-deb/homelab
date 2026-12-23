@@ -57,3 +57,19 @@
   when:
     - podman_auth_username | length > 0
     - podman_auth_password | length > 0
+
+- name: Verify live registry authentication against /v2/
+  no_log: true
+  ansible.builtin.uri:
+    url: "https://{{ podman_auth_registry }}/v2/"
+    method: GET
+    url_username: "{{ podman_auth_username }}"
+    url_password: "{{ podman_auth_password }}"
+    force_basic_auth: true
+    status_code: 200
+    timeout: 15
+  check_mode: false
+  when:
+    - podman_auth_username | length > 0
+    - podman_auth_password | length > 0
+

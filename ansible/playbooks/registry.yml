@@ -68,6 +68,17 @@
           bcrypt hash with cost >= 10 (generate with: htpasswd -nbB -C 12 <user> <pass>).
       loop: '{{ registry_htpasswd_entries }}'
 
+    - name: Ensure fleet registry user exists in Zot htpasswd entries
+      no_log: true
+      ansible.builtin.assert:
+        that:
+          - homelab_registry_user in (registry_htpasswd_entries | map(attribute='user') | list)
+        fail_msg: >-
+          homelab_registry_user ('{{ homelab_registry_user }}') is missing from
+          registry_htpasswd_entries on {{ inventory_hostname }}.
+          Refusing to deploy htpass that would lock out the fleet (401).
+
+
     - name: Template Zot authentication file
       become: true
       no_log: true
@@ -185,3 +196,41 @@
       tags:
         - verify
       when: not ansible_check_mode
+
+    - name: Verify local Zot accepts fleet credentials on /v2/
+      no_log: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:5000/v2/'
+        method: GET
+        url_username: '{{ homelab_registry_user }}'
+        url_password: '{{ homelab_registry_pass }}'
+        force_basic_auth: true
+        status_code: 200
+        timeout: 15
+      check_mode: false
+      tags:
+        - verify
+      when: not ansible_check_mode
+
+    - name: Verify peer Zot accepts peer sync credentials on /v2/
+      no_log: true
+      vars:
+        verify_peer_hosts: "{{ groups['registry_servers'] | difference([inventory_hostname]) }}"
+        verify_peer_url: "http://{{ hostvars[verify_peer_hosts | first]['ansible_host'] }}:5000"
+      ansible.builtin.uri:
+        url: '{{ verify_peer_url }}/v2/'
+        method: GET
+        url_username: '{{ registry_peer_user }}'
+        url_password: '{{ registry_peer_pass }}'
+        force_basic_auth: true
+        status_code: 200
+        timeout: 15
+      check_mode: false
+      tags:
+        - verify
+      when:
+        - not ansible_check_mode
+        - (groups['registry_servers'] | difference([inventory_hostname])) | length > 0
+        - registry_peer_user | default('') | length > 0
+        - registry_peer_pass | default('') | length > 0
+
