@@ -1,0 +1,59 @@
+# Tasks
+
+> **Safety reminder:** Keep direct out-of-band SSH (`192.168.8.10` / `46.224.174.85`) open throughout. Never touch `wg-ovn`, Headscale (`de-fsn1-vpn` Quadlet), `ovn-uplink`, `br-int`, `ovs-system`, `genev_sys_6081`, `incusovn*`, `veth*`, `tap*`, `enp4s0`, or `eth0`. Zero wildcard deletions — every removal comes from the reviewed Phase 0 inventory.
+
+## 0. Phase 0 — Read-Only Live Discovery & Config Dump (`cat`)
+
+- [ ] 0.1 **(`co-axm1-hv-01`)** Inspect active network stack (`systemctl is-active NetworkManager systemd-networkd networking`), `nmcli device status`, `nmcli connection show`, and `dpkg -l 'network-manager*' '*openvswitch*'*` (confirm whether `network-manager-ovs` is installed).
+- [ ] 0.2 **(`co-axm1-hv-01`)** `cat` all NetworkManager and host-network configs: `/etc/NetworkManager/NetworkManager.conf`, `/etc/NetworkManager/conf.d/*`, `/usr/lib/NetworkManager/conf.d/*`, `/etc/NetworkManager/system-connections/*` (redacting any secrets if present), `/etc/NetworkManager/dispatcher.d/*`, `/etc/network/interfaces*`, `/etc/netplan/*`, `/etc/systemd/network/*`.
+- [ ] 0.3 **(`co-axm1-hv-01`)** Inventory WireGuard, VPNs, routes, policy rules, tables, sysctls, and firewall tables: `ls -la /etc/wireguard/`, `wg show`, `systemctl list-unit-files '*wg*' '*wireguard*' '*vpn*' '*tailscale*' '*strongswan*' '*ipsec*'`, `ip -d link show`, `ip -4/-6 route show table all`, `ip rule show`, `cat /etc/iproute2/rt_tables`, `ls -la /etc/iproute2/rt_tables.d/`, `sudo nft list tables`, `ls -la /etc/sysctl.d/`, `sysctl net.bridge.bridge-nf-call-iptables net.ipv4.conf.all.rp_filter net.ipv4.conf.default.rp_filter 2>/dev/null || true`.
+- [ ] 0.4 **(`de-fsn1-hv-01`)** Run the exact same read-only discovery from `0.1`–`0.3` on `de-fsn1-hv-01`.
+- [ ] 0.5 **All 16 active system containers** Run a read-only loop via `incus exec` on both hypervisors capturing `ip -br link`, `ip route show table all`, `ip rule show`, `ls -la /etc/wireguard/ 2>/dev/null`, and `systemctl list-units '*wg*' '*vpn*' '*tailscale*' '*openvpn*'` (flagging `wg_admin` on `co-axm1-bastion` and confirming `de-fsn1-vpn` Headscale runs solely in Podman Quadlet).
+
+## 1. Phase 1 — Reconcile Findings & Finalize Exact Allowlist
+
+- [ ] 1.1 Review Phase 0 outputs and produce exact per-host keep/remove lists covering:
+  - Untracked WireGuard tunnels/configs/units (`wg_rescue` on both hypervisors, `wg_admin` on `co-axm1-bastion`, plus any others discovered).
+  - Unused VPN packages/services/configs.
+  - Stale static routes, `ip rule`s, custom `rt_tables` entries, orphaned links, and leftover `nftables` tables.
+  - Obsolete NetworkManager Linux-bridge drop-ins and connection profiles (recording what each old rule did).
+- [ ] 1.2 Verify whether `network-manager-ovs` (`nm-openvswitch`), NM `[connectivity]` checks, NM DNS/`resolv.conf` management, `powertop` NIC tuning, or `br_netfilter` (`bridge-nf-call-iptables`) pose any conflict risk with OVN/OVS/Geneve/`wg-ovn`.
+- [ ] 1.3 Confirm the exact `match-device=` patterns for `/etc/NetworkManager/conf.d/90-incus-ovn-unmanaged.conf` do not match `enp4s0`, `eth0`, or any active physical OOB NIC (and determine which hypervisors actually run NetworkManager).
+
+## 2. Phase 2 — Declarative Ansible Implementation (on `feat/network-cleanup`)
+
+- [ ] 2.1 Implement the declarative NetworkManager drop-in template (`90-incus-ovn-unmanaged.conf.j2` using named `[device-*]` sections with `managed=0`, gated on `NetworkManager` being installed/active) and wire it into `ansible/playbooks/hypervisor.yml` (or a dedicated `network_hygiene` role).
+- [ ] 2.2 Implement read-only `tasks/verify.yml` assertions (following `AGENTS.md`: `tags: [verify]`, `when: not ansible_check_mode`, native modules first, `argv:` + `changed_when: false` + `check_mode: false` on `command` fallbacks) checking:
+  - Hypervisors: only `wg-ovn.conf` in `/etc/wireguard/`, only `wg-ovn` in `wg show interfaces`, no retired subnet routes (`10.0.6.0/24`, `10.0.252.0/24`, `10.0.200.0/22`), and (when NM active) all OVS/OVN/Geneve/`incusovn*`/`ovn-uplink`/`veth*`/`wg-ovn` devices are `unmanaged`.
+  - System containers: `/etc/wireguard/` empty/absent, no active untracked `wg*` interfaces, no retired subnet routes, no unused host-level VPN daemons active.
+- [ ] 2.3 Run `ansible-lint ansible/playbooks/`, `ansible-playbook --syntax-check ansible/playbooks/site.yml`, and `ansible-playbook --check --diff` on `bmc@bastion` against the affected playbook(s).
+
+## 3. Phase 3 — Controlled Cleanup of Untracked Artifacts
+
+- [ ] 3.1 **Temporary safety snapshots (outside active config dirs):** Save backups of any files about to be deleted (never committing private keys to Git) so rollback is immediate if needed.
+- [ ] 3.2 **System containers first (`co-axm1-bastion` + any flagged containers):** Stop/disable `wg-quick@wg_admin`, remove its `/etc/wireguard/wg_admin.conf`, and remove any other exact Phase 1-approved untracked tunnels/VPNs/routes/rules/tables/links.
+- [ ] 3.3 **`de-fsn1-hv-01`:** Stop/disable `wg-quick@wg_rescue`, remove `/etc/wireguard/wg_rescue.conf`, remove exact Phase 1-approved untracked tunnels/VPNs/routes/rules/tables/links, and remove obsolete legacy-bridge NM drop-ins/profiles (if NM is present).
+- [ ] 3.4 **`co-axm1-hv-01`:** Repeat `3.3` on `co-axm1-hv-01`, keeping direct `192.168.8.10` SSH and `wg-ovn` active throughout.
+- [ ] 3.5 Remove temporary on-host backup copies containing retired private keys once Phase 4 verification succeeds.
+
+## 4. Phase 4 — Deploy NetworkManager Coexistence Policy & Validate
+
+- [ ] 4.1 Apply the declarative Ansible playbook on `de-fsn1-hv-01` and `co-axm1-hv-01` (deploying `/etc/NetworkManager/conf.d/90-incus-ovn-unmanaged.conf` where NM is active and reloading safely via `nmcli general reload conf` — no disruptive service restart).
+- [ ] 4.2 Confirm via `nmcli -t -f DEVICE,STATE device status` (where NM is active) that every OVS/OVN/Geneve/`incusovn*`/`ovn-uplink`/`veth*`/`tap*`/`wg-ovn` link reports `unmanaged`, while physical OOB NICs remain `connected` and unaffected.
+- [ ] 4.3 Run full verification suite from `bmc@bastion`:
+  - `ansible-playbook ansible/playbooks/wireguard_underlay.yml --tags verify --ask-vault-pass --ask-become-pass`
+  - `ansible-playbook ansible/playbooks/ovn_ic.yml --tags verify --ask-vault-pass --ask-become-pass`
+  - New `network_hygiene` / `hypervisor.yml` `--tags verify --ask-vault-pass --ask-become-pass`
+  - `ansible all -m ping --ask-vault-pass` (`18/18` `SUCCESS`)
+  - Cross-site `ping -c 4 -M do -s 1332` (`0%` loss) + Termix + external `https://termix.baremetalcloud.org` check.
+- [ ] 4.4 Confirm `tofu plan` reports no unexpected changes on `vps-hetzner` and `cube-server` (zero-drift check).
+
+## 5. Phase 5 — Final Stability Check & Archive
+
+- [ ] 5.1 *(Optional)* Perform a clean reboot test on `co-axm1-hv-01` (and `de-fsn1-hv-01` if desired) confirming zero dropped interfaces, zero `wg_rescue`/`wg_admin` resurrection, all OVN/OVS/Geneve/`wg-ovn` interfaces staying `unmanaged`, and all `18/18` hosts returning green.
+- [ ] 5.2 Sync delta specs (`network-state-hygiene`, `hypervisor-nm-ovn-coexistence`) into `openspec/specs/` and archive `network-cleanup-and-nm-hardening`.
+
+## Notes / Separate Follow-Ups Observed During Planning
+- `ansible/playbooks/torrent.yml:35` still lists `dns: ['10.0.2.3']` (stale IP vs. `10.0.2.5`) — address in its own small fix, not silently inside this cleanup change.
+- `ansible/playbooks/hypervisor.yml` enables `powertop` — confirm during Phase 0/1 whether it touches NIC power saving on `enp4s0`/`eth0`.
+- Re-creating a proper rescue WireGuard VPN remains a separate future OpenSpec change.
