@@ -40,7 +40,7 @@
       - dnsutils
       - unattended-upgrades
       - apt-listchanges
-
+      - systemd-container
     state: present
 
 - name: Ensure misc tools are installed
