@@ -1,2 +1,4 @@
 ---
 blocky_reverse_proxy_target: "{{ hostvars['co-axm1-hv-01']['ansible_host'] }}"
+blocky_host_dns_server: "{{ hostvars['co-axm1-dns-lab']['ansible_host'] }}"
+

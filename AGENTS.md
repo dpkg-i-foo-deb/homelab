@@ -27,6 +27,7 @@ Hybrid homelab Infrastructure-as-Code split across two independent **Incus** dep
 - **Prefer FOSS (no paywalls).** Choose free and open-source software over proprietary options by default with a hard constraint of **no paywalls**, allowing pragmatic exceptions where justified (e.g., Google Antigravity, Cloudflare DNS).
 - **High Availability pattern.** When HA is desired, implement it using **Caddy** and **Podman** containers distributed across **Incus** servers.
 - **Avoid Docker Hub / Docker Registry.** Prefer the homelab Zot registry, then `ghcr.io`, `quay.io`, or other OCI registries; treat Docker Hub as an absolute last resort.
+- **No Docker — Podman Quadlets only.** Applications and services that exclusively require Docker are banned; the container stack is **Podman** (FOSS, cloud-native). If a service documents Docker or Docker Compose (e.g., Immich), convert it into native **systemd Quadlets**; if it proves too complex or unreliable as Quadlets, discard it and pick an alternative.
 - **Public bootstrap images.** Critical bootstrap services (such as **Caddy** and **Zot**) must be pullable from public registries without depending on the private registry or each other (avoid chicken-and-egg deadlocks).
 
 ## Key Conventions
