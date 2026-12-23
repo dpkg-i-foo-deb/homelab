@@ -76,14 +76,18 @@ Per official `containers-auth.json(5)` documentation:
 ## Confirmed Decisions & Research Findings (`2026-12-23`)
 
 1. **RBAC split (approved):** Read-only `pull` user for all workload containers + `builder`/`ci` push+pull user for `build_images.yml`, `bastion`, and Woodpecker CI. Template support is added behind `registry_rbac_enabled: false` until the user generates and vaults the new credentials in `host_vars/co-axm1-reg/vault.yml` (preventing lockout).
-2. **Zot image tag analysis (`ghcr.io/project-zot/zot`):** Zot publishes **no `release` tag** — only `latest`, major **`v2`**, and exact semver tags (currently `v2.1.24`). **Using `:v2`** provides automatic stable `v2.x` updates (including security fixes such as CVE-2026-31801 fixed in `v2.1.15+`) without jumping blindly to a breaking major version.
-3. **Can Zot be distributed across AZs without Kubernetes? YES — two official modes:**
+2. **Zot image tag analysis (`ghcr.io/project-zot/zot`):** Zot **does not have a `v3` release yet** — the latest release (Dec 6, 2026) is **`v2.1.24`**. Both `:latest` and `:v2` currently point to `v2.1.24`. Keeping **`ghcr.io/project-zot/zot:v2`** tracks the latest `v2.x` releases automatically (including CVE-2026-31801 fix in `v2.1.15+` and `htpasswd` hot-reload in `v2.1.24`).
+3. **Keycloak OIDC for Zot Web UI (approved; repo quotas skipped):**
+   - Added `http.externalUrl`, `http.auth.apikey: true`, and `http.auth.openid.providers.oidc` (pointing to `https://auth.baremetalcloud.org/realms/{{ homelab_realm }}`) plus separate `/etc/zot/oidc-credentials.json` (`mode: '0600'`, `no_log: true`), gated behind `registry_oidc_enabled: false` until the Keycloak client (`redirect_uri`: `https://registry.baremetalcloud.org/zot/auth/callback/oidc`) and vaulted `registry_oidc_client_id` / `registry_oidc_client_secret` are added.
+   - **Important upstream caveat (project-zot/zot#4603):** Eager OIDC discovery at startup can panic Zot if Keycloak is unreachable at boot (lazy-init fix PR #4619). Verify Keycloak availability / lazy-init behavior before enabling `registry_oidc_enabled: true` permanently.
+4. **Software release notifier:** Added to `openspec/ROADMAP.md`.
+5. **Can Zot be distributed across AZs without Kubernetes? YES — two official modes:**
    - **Active/active or active/standby `sync` (recommended for this homelab):** Each AZ runs a standalone Zot Podman container with its own local `/blobs` storage behind its local Caddy, using Zot's built-in `sync` extension to mirror the peer instance periodically or on demand. Zero K8s, zero shared storage SPOF; small sync-poll lag window between pushes and mirror visibility.
    - **Scale-out clustering (`v2.1.0+`):** Stateless replicas with shared S3 + Redis/shared cache (works on bare metal without K8s, but introduces a shared S3 dependency). Tracked as a follow-up in `openspec/ROADMAP.md`.
-4. **No Docker Hub / Docker Registry (last resort):** Recorded in `AGENTS.md` and `openspec/config.yaml`. Prefer Zot → `ghcr.io` / `quay.io` / other registries; Docker Hub is last resort.
-5. **Chicken-and-egg bootstrap images:** Critical services like **Caddy** and **Zot** must be pullable from public registries without depending on private Zot auth (or Zot behind Caddy). Zot already pulls from `ghcr.io/project-zot/zot:v2`; publishing `caddy-bmc` publicly to `ghcr.io` is tracked as a follow-up in `openspec/ROADMAP.md`.
-6. **Keep Caddy for all TLS:** Confirmed; standalone FOSS ACME DNS-01 evaluation stays in `openspec/ROADMAP.md`.
-7. **Nuke `:5000` after testing `:443`:** All callers are unified on bare `registry.baremetalcloud.org` first while Caddy's `:5000` block remains active strictly until the operator verifies `:443` pulls/pushes live — then remove `:5000` in one clean follow-up commit.
+6. **No Docker Hub / Docker Registry (last resort):** Recorded in `AGENTS.md` and `openspec/config.yaml`. Prefer Zot → `ghcr.io` / `quay.io` / other registries; Docker Hub is last resort.
+7. **Chicken-and-egg bootstrap images:** Critical services like **Caddy** and **Zot** must be pullable from public registries without depending on private Zot auth (or Zot behind Caddy). Zot already pulls from `ghcr.io/project-zot/zot:v2`; publishing `caddy-bmc` publicly to `ghcr.io` is tracked as a follow-up in `openspec/ROADMAP.md`.
+8. **Keep Caddy for all TLS:** Confirmed; standalone FOSS ACME DNS-01 evaluation stays in `openspec/ROADMAP.md`.
+9. **Nuke `:5000` after testing `:443`:** All callers are unified on bare `registry.baremetalcloud.org` first while Caddy's `:5000` block remains active strictly until the operator verifies `:443` pulls/pushes live — then remove `:5000` in one clean follow-up commit.
 
 ## Risks & Mitigations
 

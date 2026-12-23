@@ -85,6 +85,17 @@
         group: '{{ container_user }}'
         mode: '0600'
 
+    - name: Template Zot OIDC credentials file for Keycloak
+      become: true
+      no_log: true
+      ansible.builtin.template:
+        src: 'templates/zot/oidc-credentials.json.j2'
+        dest: '/var/zot/oidc-credentials.json'
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0600'
+      when: registry_oidc_enabled | default(false) | bool
+
     - name: Deploy Zot registry
       ansible.builtin.import_role:
         name: dpkg_i_foo_deb.homelab.quadlet_service

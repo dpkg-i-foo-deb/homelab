@@ -57,6 +57,7 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
 - [ ] **Safe low-power tuning on `co-axm1-hv-01` (ASPM/CPU governor) without NIC runtime PM** — apply safe power-saving adjustments while keeping PCIe Ethernet/USB network devices at `power/control=on`. *(Origin: `network-cleanup-and-nm-hardening`, `hypervisor-oob-dhcp-resilience`)*
 - [ ] **Ensure `journalctl` captures logs from containers** — establish consistent container → journald forwarding and retention. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Overhaul and harden systemd Quadlet usage** — audit and improve `roles/quadlet_service` across the fleet, including proper `.image` / `.volume` Quadlet units, container logging integration (`journald` / log drivers), and reliable restart/reload semantics (e.g., avoid unconditional restarts on every Ansible run).
+- [ ] **Deploy a FOSS software-release notification tool** — notify when upstream container images or homelab software publish major releases or security fixes (e.g., DIUN, Renovate, or a lightweight self-hosted FOSS release watcher — no Kubernetes).
 - [ ] **Re-deploy Grafana plus tracing and logging** — restore full observability stack on the homelab. *(Origin: `linux-bridge-2-ovn`)*
 
 ## Applications & Storage
