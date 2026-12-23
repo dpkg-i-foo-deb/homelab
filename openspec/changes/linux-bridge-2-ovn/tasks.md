@@ -77,4 +77,5 @@
 - Propose a future OpenSpec change to **silence Ansible interpreter/deprecation warnings fleet-wide** (pin `interpreter_python` across inventory/`ansible.cfg` and eliminate recurring `discovered_interpreter_python` / callback deprecation warnings cleanly).
 - Propose a future OpenSpec change to **apply the canonical hostname naming schema across every server** and adjust their bash prompts accordingly.
 - Propose a future OpenSpec change to **add local DNS resolution in Blocky for all canonical server hostnames** (`<hostname>.baremetalcloud.org` matching the naming schema).
+- Propose a future OpenSpec change to **renumber/migrate networks to a clearer subnet allocation scheme** (replacing confusing `2xx` ranges such as `10.0.251.0/24`–`10.0.254.0/24` and `10.24x.0.0/24`).
 - Archive `linux-bridge-2-ovn` once Phase 8 passes.
