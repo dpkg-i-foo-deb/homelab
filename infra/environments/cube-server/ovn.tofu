@@ -92,3 +92,146 @@ resource "incus_network_peer" "management_to_monitoring" {
   target_project = "default"
   description    = "Local peering from management to monitoring"
 }
+
+resource "incus_network_peer" "dns_to_management" {
+  name           = "management-peer"
+  network        = module.networks.dns.name
+  type           = "local"
+  target_network = module.networks.management.name
+  target_project = "default"
+  description    = "Local peering from dns to management"
+}
+
+resource "incus_network_peer" "management_to_dns" {
+  name           = "dns-peer"
+  network        = module.networks.management.name
+  type           = "local"
+  target_network = module.networks.dns.name
+  target_project = "default"
+  description    = "Local peering from management to dns (10.0.2.5)"
+}
+
+resource "incus_network_peer" "dns_to_reverse_proxy" {
+  name           = "reverse-proxy-peer"
+  network        = module.networks.dns.name
+  type           = "local"
+  target_network = module.networks.reverse_proxy.name
+  target_project = "default"
+  description    = "Local peering from dns to reverse_proxy"
+}
+
+resource "incus_network_peer" "reverse_proxy_to_dns" {
+  name           = "dns-peer"
+  network        = module.networks.reverse_proxy.name
+  type           = "local"
+  target_network = module.networks.dns.name
+  target_project = "default"
+  description    = "Local peering from reverse_proxy to dns (10.0.2.5)"
+}
+
+resource "incus_network_peer" "dns_to_monitoring" {
+  name           = "monitoring-peer"
+  network        = module.networks.dns.name
+  type           = "local"
+  target_network = module.networks.monitoring.name
+  target_project = "default"
+  description    = "Local peering from dns to monitoring"
+}
+
+resource "incus_network_peer" "monitoring_to_dns" {
+  name           = "dns-peer"
+  network        = module.networks.monitoring.name
+  type           = "local"
+  target_network = module.networks.dns.name
+  target_project = "default"
+  description    = "Local peering from monitoring to dns (10.0.2.5)"
+}
+
+resource "incus_network_peer" "dns_to_untrusted" {
+  name           = "untrusted-peer"
+  network        = module.networks.dns.name
+  type           = "local"
+  target_network = module.networks.untrusted.name
+  target_project = "default"
+  description    = "Local peering from dns to untrusted"
+}
+
+resource "incus_network_peer" "untrusted_to_dns" {
+  name           = "dns-peer"
+  network        = module.networks.untrusted.name
+  type           = "local"
+  target_network = module.networks.dns.name
+  target_project = "default"
+  description    = "Local peering from untrusted to dns (10.0.2.5)"
+}
+
+resource "incus_network_forward" "dns_home" {
+  network        = module.networks.dns.name
+  listen_address = "10.240.0.240"
+  description    = "Home LAN DNS forward to dns-home (10.0.2.2:53)"
+
+  ports = [
+    {
+      description    = "DNS TCP"
+      protocol       = "tcp"
+      listen_port    = "53"
+      target_address = "10.0.2.2"
+      target_port    = "53"
+    },
+    {
+      description    = "DNS UDP"
+      protocol       = "udp"
+      listen_port    = "53"
+      target_address = "10.0.2.2"
+      target_port    = "53"
+    },
+  ]
+}
+
+resource "incus_network_forward" "ovn_uplink_dns_home" {
+  network        = module.networks.ovn_uplink.name
+  listen_address = "192.168.8.10"
+  description    = "Host LAN DNS forward to OVN dns-home forward (10.240.0.240:53)"
+
+  ports = [
+    {
+      description    = "DNS TCP"
+      protocol       = "tcp"
+      listen_port    = "53"
+      target_address = "10.240.0.240"
+      target_port    = "53"
+    },
+    {
+      description    = "DNS UDP"
+      protocol       = "udp"
+      listen_port    = "53"
+      target_address = "10.240.0.240"
+      target_port    = "53"
+    },
+  ]
+
+  depends_on = [incus_network_forward.dns_home]
+}
+
+resource "incus_network_forward" "dns_homelab_legacy" {
+  network        = module.networks.dns.name
+  listen_address = "10.240.0.241"
+  description    = "Temporary coexistence DNS forward for unmigrated legacy bridges (10.0.2.5:53)"
+
+  ports = [
+    {
+      description    = "DNS TCP"
+      protocol       = "tcp"
+      listen_port    = "53"
+      target_address = "10.0.2.5"
+      target_port    = "53"
+    },
+    {
+      description    = "DNS UDP"
+      protocol       = "udp"
+      listen_port    = "53"
+      target_address = "10.0.2.5"
+      target_port    = "53"
+    },
+  ]
+}

@@ -103,13 +103,13 @@ Moving `dns` (`10.0.2.0/24`) onto OVN isolates it under Option B pure-VPC isolat
 1. **Home LAN / GL.iNet router** (`Manual DNS: 10.0.2.2#53`, applied to LAN and router VPN tunnels) → cannot reach `10.0.2.2` directly after cutover.
 2. **Unmigrated legacy bridges during Phases 4–7** (`trusted` `10.0.0.0/24`, `torrent` `10.0.4.0/24`, `transit` `10.0.6.0/24`) → all configure `dns.nameservers = "10.0.2.5"`. *(Note: `ansible/playbooks/torrent.yml` also has a stale reference to `10.0.2.3` to double-check in Phase 6.)*
 
-**Solution (reuses the verified `de-fsn1` `dmz` pattern):**
-- **`incus_network_forward` `dns_home` (`10.240.0.240` → `10.0.2.2:53` TCP+UDP)** paired with persistent `table inet ovn_ingress` DNAT on `co-axm1-hv-01` (`192.168.8.10:53` TCP+UDP → `10.240.0.240:53`, **and** optional `ip daddr 10.0.2.2` DNAT while transitioning the GL.iNet router from `10.0.2.2#53` to `192.168.8.10#53`).
-  - Pre-flight check on `co-axm1-hv-01`: verify nothing on the host already binds port `53` (`ss -tulnp | grep ':53 '`).
-  - Safety net: add a temporary fallback DNS (`1.1.1.1`) as DNS Server 2 on the GL.iNet router during the brief cutover, then remove it once `192.168.8.10#53` is verified.
-- **Temporary `incus_network_forward` `dns_homelab_legacy` (`10.240.0.241` → `10.0.2.5:53` TCP+UDP)** paired with a temporary `inet ovn_ingress` DNAT rule for `iifname { "trusted", "torrent", "transit" }` targeting `10.0.2.5:53` → `10.240.0.241:53` so unmigrated legacy bridges keep DNS resolution during Phases 4–7. Remove the temporary legacy DNAT rule (and optional forward) once `trusted`, `torrent`, and `transit` migrate onto OVN and peer locally with `dns`.
+**Solution (100% declarative OpenTofu — zero custom `nftables`!):**
+- **`incus_network_forward` `dns_home` on `dns` (`10.240.0.240` → `10.0.2.2:53` TCP+UDP)** chained with **`incus_network_forward` `ovn_uplink_dns_home` on `ovn-uplink` (`192.168.8.10` → `10.240.0.240:53` TCP+UDP)**. Verified live on `co-axm1-hv-01`: `192.168.8.10:53` is free (`dnsmasq` only binds `10.240.0.1` and legacy `10.0.x.1`), and Incus natively accepts `incus network forward create ovn-uplink 192.168.8.10` (persisted in Incus DB + OpenTofu state, survives reboots automatically, preserves real client IPs on TCP+UDP).
+  - Safety net: add a temporary fallback DNS (`1.1.1.1`) as DNS Server 2 on the GL.iNet router during the brief cutover, switch DNS Server 1 to `192.168.8.10#53`, verify `dig @192.168.8.10`, then remove `1.1.1.1`.
+- **Temporary `incus_network_forward` `dns_homelab_legacy` on `dns` (`10.240.0.241` → `10.0.2.5:53` TCP+UDP)** so unmigrated legacy bridges (`trusted`, `torrent`, `transit`) can temporarily resolve via `dns.nameservers = "10.240.0.241"` (no custom `nftables` needed!) until Phases 5–7 migrate them onto OVN and peer locally with `dns`.
 - **Mutual local OVN peers:** `dns ↔ management`, `dns ↔ reverse_proxy`, `dns ↔ monitoring`, `dns ↔ untrusted` (so migrated OVN networks query `10.0.2.5` natively without NAT).
-- **Also verify before cutover:** whether any external/WireGuard client queries `dns-vpn` (`10.0.2.4:53`) directly from outside OVN (if so, add a matching forward `10.240.0.242` → `10.0.2.4:53`).
+- **Also verify `de-fsn1` `dmz` upgrade:** apply the same chained native `incus_network_forward` on `de-fsn1` `ovn-uplink` (`46.224.174.85` → `10.241.0.240` for `80`/`443` TCP+UDP) and delete the temporary in-memory `inet ovn_ingress` `nft` table.
+- **Also verify before cutover:** whether any external/WireGuard client queries `dns-vpn` (`10.0.2.4:53`) directly from outside OVN (if so, add a matching chained forward `10.240.0.242` → `10.0.2.4:53`).
 
 ## Risks / Trade-offs
 
