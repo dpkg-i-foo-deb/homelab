@@ -51,15 +51,14 @@
 
 ### 1. Universal Ethernet & USB DHCP Policy (NetworkManager hosts, inside `roles/incus_server/`)
 Deploy declarative drop-in `/etc/NetworkManager/conf.d/80-oob-dhcp-resilience.conf` (only where `NetworkManager.service` is active — i.e., `co-axm1-hv-01` and future NM hosts):
-- Clear `no-auto-default=` (allow NM to auto-create DHCP profiles on any new Ethernet/USB NIC).
-- Set safe `[connection]` defaults scoped strictly to Ethernet (e.g., `[connection-ethernet-resilience]` with `match-device=type:ethernet;except:interface-name:br-int,interface-name:ovs-system,interface-name:ovn-uplink,interface-name:incusovn*,interface-name:genev_sys_*,interface-name:veth*,interface-name:tap*,interface-name:ovn-*,interface-name:wg-*`):
-  - `connection.autoconnect=true`
-  - `connection.autoconnect-retries=0` *(infinite retries — never give up after a router reboot)*
-  - `ipv4.method=auto`
-  - `ipv4.dhcp-timeout=2147483647` *(never permanently abandon DHCP)*
-  - `ipv4.link-local=fallback` *(assign `169.254.x.x` if plugged straight into a laptop with no DHCP server)*
-  - `ipv4.may-fail=true` *(don't fail the link if DHCP is delayed; keep retrying)*
+- Clear `no-auto-default=` (allow NM to auto-create default DHCP profiles on any new Ethernet/USB NIC).
+- Set `autoconnect-retries-default=0` in `[main]` *(official global key per `NetworkManager.conf(5)` — applies to every profile whose `connection.autoconnect-retries` is `-1`, including `eth0` and auto-created Ethernet/USB wired connections; `connection.autoconnect-retries` is **not** valid inside `[connection-*]` sections)*.
+- Set supported `[connection]` defaults scoped strictly to Ethernet (`[connection-ethernet-oob-resilience]` with `match-device=type:ethernet,except:interface-name:br-int,except:interface-name:ovs-system,except:interface-name:ovn-uplink,except:interface-name:incusovn*,except:interface-name:genev_sys_*,except:interface-name:veth*,except:interface-name:tap*,except:interface-name:ovn-*,except:interface-name:wg-*`):
+  - `ipv4.dhcp-timeout=2147483647` *(never abandon DHCP transaction)*
+  - `ipv4.link-local=4` *(numeric `NM_SETTING_IP4_LL_FALLBACK`, added in NM 1.52 — dynamically assigns `169.254.x.x` only when no DHCP/other IPv4 address is present; `NetworkManager.conf(5)` requires numeric enum values in `[connection]` sections)*
   - `ipv4.route-metric=600` *(fallback metric so USB/secondary NICs never hijack the primary NIC's default route)*
+  - *(Omitted `ipv4.may-fail` — not a valid key in `NetworkManager.conf` `[connection]` sections.)*
+- Gate hardware udev runtime-PM rules (`80-network-pm-on.rules`) and runtime `power/control == 'on'` verification strictly to bare-metal hosts (`ansible_facts.virtualization_role != 'guest'`), removing the rule on virtualized VPS guests such as `de-fsn1-hv-01` while still disabling `powertop.service` everywhere.
 - **Primary interface (`enp4s0` / `eth0`):** confirm in Phase 0 whether it uses static IP or DHCP; enforce `autoconnect=yes`, `autoconnect-retries=0`, `ipv4.route-metric=100`, and prefer DHCP + a static lease reservation on `GL-MT6000` (`60:cf:84:63:06:72` → `192.168.8.10`) so `cube` keeps `.10` even after a full reinstall or pure DHCP! *(Verify exact NM drop-in key syntax against `man NetworkManager.conf` on NM `1.52.1-1` during Phase 2.)*
 - **Important distinction on "USB devices assigning an IP":**
   - **Host-side USB networking (works on every x86 server):** plugging in a **USB-to-Ethernet adapter** (`r8152`, `ax88179_178a`) or a **smartphone with USB tethering enabled** (Android `rndis_host` / `cdc_ether` / `cdc_ncm`, iOS `ipheth` + optional `usbmuxd`) presents a standard Ethernet interface (`enx*`/`usb*`). With the rule above, it automatically requests and receives an IP via DHCP immediately on hotplug.

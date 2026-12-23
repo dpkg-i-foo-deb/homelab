@@ -2,13 +2,14 @@
 - name: Gather service facts for hypervisor OOB network hardening
   ansible.builtin.service_facts:
 
-- name: Record whether NetworkManager is active on hypervisor
+- name: Record whether NetworkManager and bare-metal hardware PM apply
   ansible.builtin.set_fact:
     incus_oob_nm_active: >-
       {{
         'NetworkManager.service' in ansible_facts.services and
         ansible_facts.services['NetworkManager.service'].state == 'running'
       }}
+    incus_oob_manage_hw_pm: "{{ (ansible_facts.virtualization_role | default('host')) != 'guest' }}"
 
 - name: Disable and stop powertop service to prevent NIC runtime-PM wedges
   become: true
@@ -31,6 +32,15 @@
     group: root
     mode: '0644'
   notify: Reload udev rules for network power management
+  when: incus_oob_manage_hw_pm | bool
+
+- name: Remove bare-metal udev network PM rule on virtualized guests
+  become: true
+  ansible.builtin.file:
+    path: "{{ incus_oob_udev_pm_rule_path }}"
+    state: absent
+  notify: Reload udev rules for network power management
+  when: not (incus_oob_manage_hw_pm | bool)
 
 - name: Deploy NetworkManager universal Ethernet and USB DHCP resilience drop-in
   become: true
@@ -56,7 +66,9 @@
       - --subsystem-match=pci
       - --attr-match=class=0x020000
   changed_when: false
-  when: not ansible_check_mode
+  when:
+    - incus_oob_manage_hw_pm | bool
+    - not ansible_check_mode
 
 - name: Apply network power-on udev rule to active USB network devices
   become: true
@@ -67,4 +79,6 @@
       - --action=change
       - --subsystem-match=usb
   changed_when: false
-  when: not ansible_check_mode
+  when:
+    - incus_oob_manage_hw_pm | bool
+    - not ansible_check_mode

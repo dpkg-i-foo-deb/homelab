@@ -2,13 +2,14 @@
 - name: Gather service facts for hypervisor OOB verification
   ansible.builtin.service_facts:
 
-- name: Record whether NetworkManager is active for OOB verification
+- name: Record whether NetworkManager and bare-metal hardware PM apply for verification
   ansible.builtin.set_fact:
     incus_oob_verify_nm_active: >-
       {{
         'NetworkManager.service' in ansible_facts.services and
         ansible_facts.services['NetworkManager.service'].state == 'running'
       }}
+    incus_oob_verify_hw_pm: "{{ (ansible_facts.virtualization_role | default('host')) != 'guest' }}"
 
 - name: Verify powertop service is stopped and disabled
   ansible.builtin.assert:
@@ -27,6 +28,7 @@
   ansible.builtin.stat:
     path: "{{ incus_oob_udev_pm_rule_path }}"
   register: incus_oob_verify_udev_stat
+  when: incus_oob_verify_hw_pm | bool
 
 - name: Verify udev network power-management rule exists with safe permissions
   ansible.builtin.assert:
@@ -38,6 +40,7 @@
     fail_msg: >-
       Expected {{ incus_oob_udev_pm_rule_path }} (root:root 0644) on
       {{ inventory_hostname }}.
+  when: incus_oob_verify_hw_pm | bool
 
 - name: Discover physical and USB network interfaces for runtime-PM check
   ansible.builtin.find:
@@ -45,22 +48,25 @@
     file_type: link
     depth: 1
   register: incus_oob_verify_net_ifaces
+  when: incus_oob_verify_hw_pm | bool
 
 - name: Stat runtime power/control files for physical and USB NICs
   ansible.builtin.stat:
     path: "{{ item.path }}/device/power/control"
-  loop: "{{ incus_oob_verify_net_ifaces.files | selectattr('path', 'search', '/(enp|eno|ens|enx|eth|usb)') | list }}"
+  loop: "{{ incus_oob_verify_net_ifaces.files | default([]) | selectattr('path', 'search', '/(enp|eno|ens|enx|eth|usb)') | list }}"
   loop_control:
     label: "{{ item.path | basename }}"
   register: incus_oob_verify_pm_stats
+  when: incus_oob_verify_hw_pm | bool
 
 - name: Read runtime power/control values for physical and USB NICs
   ansible.builtin.slurp:
     src: "{{ item.stat.path }}"
-  loop: "{{ incus_oob_verify_pm_stats.results | selectattr('stat.exists') | list }}"
+  loop: "{{ incus_oob_verify_pm_stats.results | default([]) | selectattr('stat.exists') | list }}"
   loop_control:
     label: "{{ item.stat.path }}"
   register: incus_oob_verify_pm_values
+  when: incus_oob_verify_hw_pm | bool
 
 - name: Verify physical and USB NIC runtime power management stays on
   ansible.builtin.assert:
@@ -72,6 +78,7 @@
   loop: "{{ incus_oob_verify_pm_values.results | default([]) }}"
   loop_control:
     label: "{{ item.source }}"
+  when: incus_oob_verify_hw_pm | bool
 
 - name: Stat NetworkManager OOB DHCP resilience drop-in
   become: true
@@ -120,4 +127,42 @@
       {{ incus_oob_verify_nm_devices.stdout_lines
          | select('match', '^(enp|eno|ens|enx|eth|usb)[^:]*:unmanaged$')
          | list }}.
+  when: incus_oob_verify_nm_active | bool
+
+- name: Print parsed NetworkManager configuration for warning check
+  become: true
+  ansible.builtin.command:
+    argv:
+      - NetworkManager
+      - --print-config
+  register: incus_oob_verify_nm_config
+  changed_when: false
+  check_mode: false
+  when: incus_oob_verify_nm_active | bool
+
+- name: Verify NetworkManager OOB drop-in parses with zero warnings
+  vars:
+    incus_oob_verify_nm_warning_terms:
+      - "{{ incus_oob_nm_dropin_path | basename | regex_escape }}"
+      - "connection-ethernet-oob-resilience"
+      - "autoconnect-retries-default"
+      - "no-auto-default"
+      - "ipv4\\.dhcp-timeout"
+      - "ipv4\\.link-local"
+      - "ipv4\\.route-metric"
+    incus_oob_verify_nm_warning_regex: >-
+      WARNING:.*({{ incus_oob_verify_nm_warning_terms | join('|') }})
+    incus_oob_verify_nm_warnings: >-
+      {{
+        (incus_oob_verify_nm_config.stdout_lines
+         + incus_oob_verify_nm_config.stderr_lines)
+        | select('search', incus_oob_verify_nm_warning_regex)
+        | list
+      }}
+  ansible.builtin.assert:
+    that:
+      - incus_oob_verify_nm_warnings | length == 0
+    fail_msg: >-
+      NetworkManager reported warning(s) for {{ incus_oob_nm_dropin_path }} on
+      {{ inventory_hostname }}: {{ incus_oob_verify_nm_warnings }}.
   when: incus_oob_verify_nm_active | bool
