@@ -1,0 +1,91 @@
+---
+- name: Gather service facts for container network hygiene verification
+  ansible.builtin.service_facts:
+
+- name: Check whether /etc/wireguard exists on container
+  become: true
+  ansible.builtin.stat:
+    path: /etc/wireguard
+  register: base_verify_wg_dir
+
+- name: List files present in /etc/wireguard on container
+  become: true
+  ansible.builtin.find:
+    paths: /etc/wireguard
+    file_type: any
+    hidden: true
+  register: base_verify_wg_files
+  when: base_verify_wg_dir.stat.exists
+
+- name: Verify /etc/wireguard is empty or absent on container
+  ansible.builtin.assert:
+    that:
+      - "(base_verify_wg_files.files | default([]) | list | length) == 0"
+    fail_msg: >-
+      Untracked files found in /etc/wireguard on {{ inventory_hostname }}:
+      {{ base_verify_wg_files.files | default([]) | map(attribute='path') | list }}.
+
+- name: Check whether wg binary is installed on container
+  ansible.builtin.stat:
+    path: /usr/bin/wg
+  register: base_verify_wg_bin
+
+- name: Inspect active WireGuard interfaces on container
+  become: true
+  ansible.builtin.command:
+    argv:
+      - wg
+      - show
+      - interfaces
+  register: base_verify_wg_ifaces
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  when: base_verify_wg_bin.stat.exists
+
+- name: Verify no untracked WireGuard interfaces are active on container
+  ansible.builtin.assert:
+    that:
+      - "(base_verify_wg_ifaces.stdout | default('') | trim | length) == 0"
+    fail_msg: >-
+      Untracked WireGuard interfaces active on {{ inventory_hostname }}:
+      {{ base_verify_wg_ifaces.stdout | default('') | trim }}.
+  when:
+    - base_verify_wg_bin.stat.exists
+    - base_verify_wg_ifaces.rc == 0
+
+- name: Verify no untracked host-level VPN services are running on container
+  ansible.builtin.assert:
+    that:
+      - >-
+        (ansible_facts.services | dict2items
+         | selectattr('value.state', 'equalto', 'running')
+         | map(attribute='key')
+         | select('match', item)
+         | list | length) == 0
+    fail_msg: >-
+      Unexpected running VPN unit matching {{ item }} on {{ inventory_hostname }}.
+  loop: "{{ base_forbidden_vpn_unit_patterns }}"
+
+- name: Inspect all IPv4 routes across routing tables on container
+  become: true
+  ansible.builtin.command:
+    argv:
+      - ip
+      - -4
+      - route
+      - show
+      - table
+      - all
+  register: base_verify_routes
+  changed_when: false
+  check_mode: false
+
+- name: Verify no retired legacy subnet routes remain on container
+  ansible.builtin.assert:
+    that:
+      - "item not in base_verify_routes.stdout"
+    fail_msg: >-
+      Stale route matching retired subnet {{ item }} still present on
+      {{ inventory_hostname }}.
+  loop: "{{ base_forbidden_route_prefixes }}"

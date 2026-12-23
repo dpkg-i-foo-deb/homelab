@@ -148,3 +148,124 @@
       Full-MTU DF ping ({{ (wg_mtu | int) - 28 }} payload / {{ wg_mtu }} MTU) to
       {{ wg_hub_host }} failed: {{ wg_verify_mtu_ping.stdout }}
   when: wg_role == 'spoke'
+
+- name: List files present in /etc/wireguard for hygiene verification
+  become: true
+  ansible.builtin.find:
+    paths: /etc/wireguard
+    file_type: any
+    hidden: true
+  register: wg_verify_dir_files
+
+- name: Verify /etc/wireguard contains only the tracked tunnel config
+  ansible.builtin.assert:
+    that:
+      - >-
+        (wg_verify_dir_files.files | default([])
+         | map(attribute='path')
+         | map('basename')
+         | reject('equalto', wg_interface ~ '.conf')
+         | list | length) == 0
+    fail_msg: >-
+      Untracked files found in /etc/wireguard on {{ inventory_hostname }}:
+      {{ wg_verify_dir_files.files | default([])
+         | map(attribute='path') | map('basename')
+         | reject('equalto', wg_interface ~ '.conf') | list }}.
+
+- name: Inspect all active WireGuard interfaces
+  become: true
+  ansible.builtin.command:
+    argv:
+      - wg
+      - show
+      - interfaces
+  register: wg_verify_all_ifaces
+  changed_when: false
+  check_mode: false
+
+- name: Verify only the tracked WireGuard interface is active
+  ansible.builtin.assert:
+    that:
+      - >-
+        (wg_verify_all_ifaces.stdout.split()
+         | reject('equalto', wg_interface)
+         | list | length) == 0
+    fail_msg: >-
+      Untracked WireGuard interfaces active on {{ inventory_hostname }}:
+      {{ wg_verify_all_ifaces.stdout.split()
+         | reject('equalto', wg_interface) | list }}.
+
+- name: Gather service facts for WireGuard hygiene verification
+  ansible.builtin.service_facts:
+
+- name: Verify no untracked wg-quick services are running
+  ansible.builtin.assert:
+    that:
+      - >-
+        (ansible_facts.services | dict2items
+         | selectattr('value.state', 'equalto', 'running')
+         | map(attribute='key')
+         | select('match', '^wg-quick@(?!' ~ (wg_interface | regex_escape) ~ '\.service$).+\.service$')
+         | list | length) == 0
+    fail_msg: >-
+      Untracked wg-quick service running on {{ inventory_hostname }}:
+      {{ ansible_facts.services | dict2items
+         | selectattr('value.state', 'equalto', 'running')
+         | map(attribute='key')
+         | select('match', '^wg-quick@(?!' ~ (wg_interface | regex_escape) ~ '\.service$).+\.service$')
+         | list }}.
+
+- name: Record whether NetworkManager is active for WireGuard verification
+  ansible.builtin.set_fact:
+    wg_verify_nm_active: >-
+      {{
+        'NetworkManager.service' in ansible_facts.services and
+        ansible_facts.services['NetworkManager.service'].state == 'running'
+      }}
+
+- name: Stat NetworkManager WireGuard drop-in
+  become: true
+  ansible.builtin.stat:
+    path: "{{ wg_nm_dropin_path }}"
+  register: wg_verify_nm_dropin
+  when: wg_verify_nm_active | bool
+
+- name: Verify NetworkManager WireGuard drop-in exists with safe permissions
+  ansible.builtin.assert:
+    that:
+      - wg_verify_nm_dropin.stat.exists
+      - wg_verify_nm_dropin.stat.pw_name == 'root'
+      - wg_verify_nm_dropin.stat.gr_name == 'root'
+      - wg_verify_nm_dropin.stat.mode == '0644'
+    fail_msg: >-
+      Expected {{ wg_nm_dropin_path }} (root:root 0644) on {{ inventory_hostname }}.
+  when: wg_verify_nm_active | bool
+
+- name: Read NetworkManager device status for WireGuard verification
+  become: true
+  ansible.builtin.command:
+    argv:
+      - nmcli
+      - -t
+      - -f
+      - DEVICE,STATE
+      - device
+      - status
+  register: wg_verify_nm_devices
+  changed_when: false
+  check_mode: false
+  when: wg_verify_nm_active | bool
+
+- name: Verify WireGuard interface is unmanaged by NetworkManager
+  ansible.builtin.assert:
+    that:
+      - >-
+        (wg_verify_nm_devices.stdout_lines
+         | select('match', '^' ~ (wg_interface | regex_escape) ~ ':(?!unmanaged$).*')
+         | list | length) == 0
+    fail_msg: >-
+      NetworkManager is not leaving {{ wg_interface }} unmanaged on {{ inventory_hostname }}:
+      {{ wg_verify_nm_devices.stdout_lines
+         | select('match', '^' ~ (wg_interface | regex_escape) ~ ':(?!unmanaged$).*')
+         | list }}.
+  when: wg_verify_nm_active | bool

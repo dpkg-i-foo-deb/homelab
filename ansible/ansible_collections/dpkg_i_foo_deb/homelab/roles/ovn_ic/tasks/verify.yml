@@ -244,3 +244,99 @@
       {{ inventory_hostname }} is owned by chassis
       "{{ ovn_ic_verify_encap_owner.stdout | trim }}", expected
       "{{ ovn_ic_verify_system_id }}" (from {{ ovn_ic_system_id_file }}).
+
+- name: Inspect all IPv4 routes across routing tables
+  become: true
+  ansible.builtin.command:
+    argv:
+      - ip
+      - -4
+      - route
+      - show
+      - table
+      - all
+  register: ovn_ic_verify_routes
+  changed_when: false
+  check_mode: false
+
+- name: Verify no retired legacy subnet routes remain
+  ansible.builtin.assert:
+    that:
+      - "item not in ovn_ic_verify_routes.stdout"
+    fail_msg: >-
+      Stale route matching retired subnet {{ item }} still present on
+      {{ inventory_hostname }}.
+  loop: "{{ ovn_ic_forbidden_route_prefixes }}"
+
+- name: Gather service facts for NetworkManager OVN verification
+  ansible.builtin.service_facts:
+
+- name: Record whether NetworkManager is active for OVN verification
+  ansible.builtin.set_fact:
+    ovn_ic_verify_nm_active: >-
+      {{
+        'NetworkManager.service' in ansible_facts.services and
+        ansible_facts.services['NetworkManager.service'].state == 'running'
+      }}
+
+- name: Stat NetworkManager OVN/Incus drop-in
+  become: true
+  ansible.builtin.stat:
+    path: "{{ ovn_ic_nm_dropin_path }}"
+  register: ovn_ic_verify_nm_dropin
+  when: ovn_ic_verify_nm_active | bool
+
+- name: Stat obsolete legacy-bridge NetworkManager drop-ins
+  become: true
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: "{{ ovn_ic_nm_legacy_dropins }}"
+  register: ovn_ic_verify_nm_legacy
+  when: ovn_ic_verify_nm_active | bool
+
+- name: Verify NetworkManager OVN/Incus drop-in hygiene
+  ansible.builtin.assert:
+    that:
+      - ovn_ic_verify_nm_dropin.stat.exists
+      - ovn_ic_verify_nm_dropin.stat.pw_name == 'root'
+      - ovn_ic_verify_nm_dropin.stat.gr_name == 'root'
+      - ovn_ic_verify_nm_dropin.stat.mode == '0644'
+      - >-
+        (ovn_ic_verify_nm_legacy.results
+         | selectattr('stat.exists')
+         | list | length) == 0
+    fail_msg: >-
+      NetworkManager drop-in hygiene failed on {{ inventory_hostname }}.
+      Ensure {{ ovn_ic_nm_dropin_path }} exists (root:root 0644) and
+      obsolete drop-ins ({{ ovn_ic_nm_legacy_dropins }}) are removed.
+  when: ovn_ic_verify_nm_active | bool
+
+- name: Read NetworkManager device states for OVN verification
+  become: true
+  ansible.builtin.command:
+    argv:
+      - nmcli
+      - -t
+      - -f
+      - DEVICE,STATE
+      - device
+      - status
+  register: ovn_ic_verify_nm_devices
+  changed_when: false
+  check_mode: false
+  when: ovn_ic_verify_nm_active | bool
+
+- name: Verify OVS, OVN, Geneve, Incus, veth, and tap interfaces are unmanaged
+  ansible.builtin.assert:
+    that:
+      - >-
+        (ovn_ic_verify_nm_devices.stdout_lines
+         | select('match', '^(br-int|ovs-system|ovn-uplink|incusovn.*|genev_sys_.*|veth.*|tap.*|ovn-.*):(?!unmanaged$).*')
+         | list | length) == 0
+    fail_msg: >-
+      NetworkManager is not leaving OVS/OVN/Incus device(s) unmanaged on
+      {{ inventory_hostname }}:
+      {{ ovn_ic_verify_nm_devices.stdout_lines
+         | select('match', '^(br-int|ovs-system|ovn-uplink|incusovn.*|genev_sys_.*|veth.*|tap.*|ovn-.*):(?!unmanaged$).*')
+         | list }}.
+  when: ovn_ic_verify_nm_active | bool

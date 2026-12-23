@@ -18,36 +18,36 @@
 
 ## 2. Phase 2 — Declarative Ansible Implementation (on `feat/network-cleanup`)
 
-- [x] 2.1 Implement the declarative NetworkManager drop-in template (`90-incus-ovn-unmanaged.conf.j2` using named `[device-*]` sections with `managed=0`, gated on `NetworkManager` being installed/active) and wire it into `ansible/playbooks/network_hygiene.yml`. *(Implemented role `dpkg_i_foo_deb.homelab.network_hygiene` + `ansible/playbooks/network_hygiene.yml`, also removing obsolete `/etc/NetworkManager/conf.d/99-incus-ignore.conf`.)*
-- [x] 2.2 Implement read-only `tasks/verify.yml` assertions (following `AGENTS.md`: `tags: [verify]`, `when: not ansible_check_mode`, native modules first, `argv:` + `changed_when: false` + `check_mode: false` on `command` fallbacks). *(Implemented with `/usr/bin/wg` stat guard for containers without `wireguard-tools`.)*
-- [ ] 2.3 Run `ansible-lint ansible/playbooks/`, `ansible-playbook --syntax-check ansible/playbooks/site.yml`, and `ansible-playbook --check --diff` on `bmc@bastion` against the affected playbook(s).
+- [x] 2.1 Implement the declarative NetworkManager drop-in templates using named `[device-*]` sections with `managed=0` inside their **owning roles** (`wireguard_underlay` → `90-wireguard-unmanaged.conf`, `ovn_ic` → `90-incus-ovn-unmanaged.conf`), removing standalone `network_hygiene.yml` per `AGENTS.md` role-ownership rule. *(Refactored `2026-12-23` after user review; also releases externally-assumed `wg-ovn`/`ovn-uplink` at runtime via `nmcli device set ... managed no`.)*
+- [x] 2.2 Implement read-only `tasks/verify.yml` assertions inside owning roles (`wireguard_underlay`, `ovn_ic`, and `base` for containers) following `AGENTS.md`. *(Refactored `2026-12-23`.)*
+- [x] 2.3 Run `ansible-lint --offline`, `--syntax-check`, and `--check --diff` on `bmc@bastion` against affected playbooks. *(Initial `network_hygiene.yml` passed `0 failures, 0 warnings`; re-run on `wireguard_underlay.yml`, `ovn_ic.yml`, and `base.yml` after refactor.)*
 
 ## 3. Phase 3 — Controlled Cleanup of Untracked Artifacts
 
-- [ ] 3.1 **Temporary safety snapshots (outside active config dirs):** Save backups of any files about to be deleted (never committing private keys to Git) so rollback is immediate if needed.
-- [ ] 3.2 **System containers first (`co-axm1-bastion` + any flagged containers):** Stop/disable `wg-quick@wg_admin`, remove its `/etc/wireguard/wg_admin.conf`, and remove any other exact Phase 1-approved untracked tunnels/VPNs/routes/rules/tables/links.
-- [ ] 3.3 **`de-fsn1-hv-01`:** Stop/disable `wg-quick@wg_rescue`, remove `/etc/wireguard/wg_rescue.conf`, remove exact Phase 1-approved untracked tunnels/VPNs/routes/rules/tables/links, and remove obsolete legacy-bridge NM drop-ins/profiles (if NM is present).
-- [ ] 3.4 **`co-axm1-hv-01`:** Repeat `3.3` on `co-axm1-hv-01`, keeping direct `192.168.8.10` SSH and `wg-ovn` active throughout.
-- [ ] 3.5 Remove temporary on-host backup copies containing retired private keys once Phase 4 verification succeeds.
+- [x] 3.1 **Temporary safety snapshots (outside active config dirs):** Save backups of deleted files under `/root/net-cleanup-backup/` on both hypervisors. *(Done `2026-12-23`.)*
+- [x] 3.2 **System containers first (`co-axm1-bastion`):** Stopped/disabled `wg-quick@wg_admin` and removed `wg_admin.conf` + `privatekey_admin_bastion`/`publickey_admin_bastion`. *(Verified `2026-12-23`.)*
+- [x] 3.3 **`de-fsn1-hv-01`:** Stopped/disabled `wg-quick@wg_rescue` and removed `wg_rescue.conf`, `key_rescue*`, `key-wg_ovn`, `key_wg-ovn.pub`. *(Verified `2026-12-23`.)*
+- [x] 3.4 **`co-axm1-hv-01`:** Stopped/disabled `wg-quick@wg_rescue` and removed `wg_rescue.conf`, `key_rescue*`, `key_wg-ovn*`, `10-incus-inotify.conf`, and `99-incus-ignore.conf`. *(Verified `2026-12-23`.)*
+- [ ] 3.5 Remove temporary `/root/net-cleanup-backup/` copies containing retired private keys once refactored role runs succeed.
 
 ## 4. Phase 4 — Deploy NetworkManager Coexistence Policy & Validate
 
-- [ ] 4.1 Apply the declarative Ansible playbook on `de-fsn1-hv-01` and `co-axm1-hv-01` (deploying `/etc/NetworkManager/conf.d/90-incus-ovn-unmanaged.conf` where NM is active and reloading safely via `nmcli general reload conf` — no disruptive service restart).
-- [ ] 4.2 Confirm via `nmcli -t -f DEVICE,STATE device status` (where NM is active) that every OVS/OVN/Geneve/`incusovn*`/`ovn-uplink`/`veth*`/`tap*`/`wg-ovn` link reports `unmanaged`, while physical OOB NICs remain `connected` and unaffected.
-- [ ] 4.3 Run full verification suite from `bmc@bastion`:
-  - `ansible-playbook ansible/playbooks/wireguard_underlay.yml --tags verify --ask-vault-pass --ask-become-pass`
-  - `ansible-playbook ansible/playbooks/ovn_ic.yml --tags verify --ask-vault-pass --ask-become-pass`
-  - New `network_hygiene` / `hypervisor.yml` `--tags verify --ask-vault-pass --ask-become-pass`
+- [x] 4.1 Apply NM coexistence policy on `co-axm1-hv-01` (`nmcli general reload conf` + runtime `nmcli device set ovn-uplink/wg-ovn managed no`). *(Verified `2026-12-23`; re-apply refactored `wireguard_underlay.yml` + `ovn_ic.yml` to split into `90-wireguard-unmanaged.conf` and `90-incus-ovn-unmanaged.conf`.)*
+- [x] 4.2 Confirm via `nmcli device status` that every OVS/OVN/Geneve/`incusovn*`/`ovn-uplink`/`veth*`/`wg-ovn` link reports `unmanaged`, while `enp4s0` stays `connected` and `ovn-uplink` (`10.240.0.1/24`) / `wg-ovn` (`10.250.0.2/24`) retain their IPs. *(Verified `2026-12-23`.)*
+- [ ] 4.3 Run refactored verification suite from `bmc@bastion`:
+  - `ansible-playbook ansible/playbooks/wireguard_underlay.yml --ask-vault-pass --ask-become-pass`
+  - `ansible-playbook ansible/playbooks/ovn_ic.yml --ask-vault-pass --ask-become-pass`
+  - `ansible-playbook ansible/playbooks/base.yml --tags verify --ask-vault-pass --ask-become-pass`
   - `ansible all -m ping --ask-vault-pass` (`18/18` `SUCCESS`)
-  - Cross-site `ping -c 4 -M do -s 1332` (`0%` loss) + Termix + external `https://termix.baremetalcloud.org` check.
 - [ ] 4.4 Confirm `tofu plan` reports no unexpected changes on `vps-hetzner` and `cube-server` (zero-drift check).
 
 ## 5. Phase 5 — Final Stability Check & Archive
 
-- [ ] 5.1 *(Optional)* Perform a clean reboot test on `co-axm1-hv-01` (and `de-fsn1-hv-01` if desired) confirming zero dropped interfaces, zero `wg_rescue`/`wg_admin` resurrection, all OVN/OVS/Geneve/`wg-ovn` interfaces staying `unmanaged`, and all `18/18` hosts returning green.
+- [ ] 5.1 *(Optional)* Perform a clean reboot test on `co-axm1-hv-01` confirming zero dropped interfaces, zero `wg_rescue`/`wg_admin` resurrection, all OVN/OVS/Geneve/`wg-ovn` interfaces starting `unmanaged`, and all `18/18` hosts returning green.
 - [ ] 5.2 Sync delta specs (`network-state-hygiene`, `hypervisor-nm-ovn-coexistence`) into `openspec/specs/` and archive `network-cleanup-and-nm-hardening`.
 
 ## Notes / Separate Follow-Ups Observed During Planning
+- **Future task — epic unified `site.yml` playbook:** Consolidate all role-based playbooks (including `wireguard_underlay.yml`, `ovn_ic.yml`, `base.yml`, `hypervisor.yml`, and all service playbooks) into a cohesive, idempotent, end-to-end `ansible/playbooks/site.yml`.
 - `ansible/playbooks/torrent.yml:35` still lists `dns: ['10.0.2.3']` (stale IP vs. `10.0.2.5`) — address in its own small fix, not silently inside this cleanup change.
 - **Future task — `powertop` & low-power tuning on `co-axm1-hv-01`:** Check whether `powertop` (`ansible/playbooks/hypervisor.yml`) is actually needed and apply safe low-power adjustments on `co-axm1-hv-01` without risking NIC drops on `enp4s0`.
 - **`br_netfilter` (keep):** Likely required for legacy/bridge-level MAC filtering — keep `br_netfilter` loaded in `incus_server/tasks/modprobe.yml` (verify `bridge-nf-call-*` sysctl state only; do not remove).

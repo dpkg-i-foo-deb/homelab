@@ -1,9 +1,9 @@
-# Managed by Ansible (dpkg_i_foo_deb.homelab.network_hygiene).
+# Managed by Ansible (dpkg_i_foo_deb.homelab.ovn_ic).
 # Do not edit manually; changes will be overwritten.
 #
 # Keep NetworkManager completely away from OVS, OVN, Geneve, Incus uplinks,
-# container veth/tap interfaces, and wg-quick-managed WireGuard interfaces.
-# Uses named [device-*] sections so distro [keyfile] rules are never clobbered.
+# and container veth/tap interfaces. Uses named [device-*] sections so distro
+# [keyfile] rules are never clobbered.
 
 [device-incus-ovn-bridges]
 match-device=interface-name:br-int;interface-name:ovs-system;interface-name:ovn-uplink;interface-name:incusovn*
@@ -11,8 +11,4 @@ managed=0
 
 [device-incus-ovn-tunnels-ports]
 match-device=interface-name:genev_sys_*;interface-name:veth*;interface-name:tap*;interface-name:ovn-*
-managed=0
-
-[device-wireguard-wg-quick]
-match-device=interface-name:wg-ovn;type:wireguard
 managed=0

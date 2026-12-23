@@ -328,8 +328,76 @@
     - ovn-ic
   when: not ansible_check_mode
 
+- name: Gather service facts to detect NetworkManager for OVN-IC
+  ansible.builtin.service_facts:
+
+- name: Record whether NetworkManager is active for OVN-IC
+  ansible.builtin.set_fact:
+    ovn_ic_nm_active: >-
+      {{
+        'NetworkManager.service' in ansible_facts.services and
+        ansible_facts.services['NetworkManager.service'].state == 'running'
+      }}
+
+- name: Deploy NetworkManager unmanaged-device policy for OVS/OVN/Incus
+  become: true
+  ansible.builtin.template:
+    src: 90-incus-ovn-unmanaged.conf.j2
+    dest: "{{ ovn_ic_nm_dropin_path }}"
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Reload NetworkManager configuration for OVN-IC
+  when: ovn_ic_nm_active | bool
+
+- name: Remove obsolete legacy-bridge NetworkManager drop-ins
+  become: true
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop: "{{ ovn_ic_nm_legacy_dropins }}"
+  notify: Reload NetworkManager configuration for OVN-IC
+  when: ovn_ic_nm_active | bool
+
 - name: Flush handlers before runtime verification
   ansible.builtin.meta: flush_handlers
+
+- name: Check current NetworkManager state for OVN uplink devices
+  become: true
+  ansible.builtin.command:
+    argv:
+      - nmcli
+      - -t
+      - -f
+      - DEVICE,STATE
+      - device
+      - status
+  register: ovn_ic_nm_device_status
+  changed_when: false
+  check_mode: false
+  when:
+    - ovn_ic_nm_active | bool
+    - not ansible_check_mode
+
+- name: Release externally-assumed OVN uplink devices in NetworkManager
+  become: true
+  ansible.builtin.command:
+    argv:
+      - nmcli
+      - device
+      - set
+      - "{{ item }}"
+      - managed
+      - 'no'
+  loop: "{{ ovn_ic_nm_release_devices }}"
+  changed_when: true
+  when:
+    - ovn_ic_nm_active | bool
+    - not ansible_check_mode
+    - >-
+      (ovn_ic_nm_device_status.stdout_lines | default([])
+       | select('match', '^' ~ (item | regex_escape) ~ ':(?!unmanaged$).*')
+       | list | length) > 0
 
 - name: Verify deployed OVN-IC runtime state
   ansible.builtin.import_tasks: verify.yml
