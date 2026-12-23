@@ -11,10 +11,10 @@ Restores home LAN HTTP/HTTPS access (`80`/`443` TCP and UDP) to `co-axm1-proxy` 
 
 #### Scenario: Existing 192.168.8.10 forward carries both DNS and HTTP/HTTPS ports without disruption
 - **WHEN** `infra/environments/cube-server/ovn.tofu` is applied on `co-axm1`
-- **THEN** `incus_network_forward.ovn_uplink_dns_home` (the single forward object for `(ovn-uplink, 192.168.8.10)`) retains `53/tcp` and `53/udp` → `10.240.0.240:53` and adds `80/tcp`, `80/udp`, `443/tcp`, and `443/udp` → `10.240.0.242` (matching `listen_port` and `target_port`), with `depends_on` referencing both `dns_home` and `reverse_proxy_lan`
+- **THEN** `incus_network_forward.ovn_uplink_dns_home` (the single forward object for `(ovn-uplink, 192.168.8.10)`) retains `53/tcp` and `53/udp` → `10.240.0.240:53` and adds `80/tcp`, `80/udp`, `443/tcp`, and `443/udp` → `10.240.0.242` (matching `listen_port` and `target_port`), with `depends_on` referencing both `dns_home` and `dmz_lan`
 
 #### Scenario: Inner OVN forward terminates on co-axm1-proxy at an unused uplink range IP
-- **WHEN** `incus_network_forward.reverse_proxy_lan` is created on `reverse_proxy`
+- **WHEN** `incus_network_forward.dmz_lan` is created on `dmz`
 - **THEN** it binds `listen_address = "10.240.0.242"` (within `10.240.0.10-10.240.0.250` and distinct from `10.240.0.240`) and forwards `80/tcp`, `80/udp`, `443/tcp`, and `443/udp` to `10.0.5.10`, leaving out-of-band SSH (`22`) and Incus API (`8443`) untouched
 
 #### Scenario: Pre-flight confirms ports 80 and 443 are free on co-axm1-hv-01
