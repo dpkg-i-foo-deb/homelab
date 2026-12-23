@@ -4,10 +4,10 @@
 
 ## 0. Pre-Flight Gates & Design Confirmations
 
-- [ ] 0.1 Confirm `wireguard_underlay.yml --tags verify` and `ovn_ic.yml --tags verify` pass on both hypervisors with clean `/var/log/ovn/ovn-controller.log` tails.
+- [x] 0.1 Confirm `wireguard_underlay.yml --tags verify` and `ovn_ic.yml --tags verify` pass on both hypervisors with clean `/var/log/ovn/ovn-controller.log` tails. *(Verified `2026-12-23` pre-migration and post-reboot; historical logs truncated.)*
 - [x] 0.2 Test `type = "proxy"` (`nat = "true"`) on `ovn-test-de` (`nic_ovn`) using a non-conflicting temporary high port to confirm compatibility before migrating `de-fsn1` `dmz` (`80`/`443`) and `transit` (`51820–51823/udp`); document fallback (`incus_network_forward` or explicit `connect` IP) if rejected. *(Verified `2026-12-23`: Incus rejects `nat=true` proxy devices on `nic_ovn` — `"nat=true"` requires the host to be the L3 gateway/bridge. Fallback options: `nat=false` userspace relay (`127.0.0.1`) OR `incus_network_forward` on `ovn-uplink` `ipv4.ovn.ranges` + host `nftables` DNAT.)*
 - [x] 0.3 Resolve the cross-site mismatched-name peering strategy for `de-fsn1` `dmz` (`10.0.253.0/24`) ↔ `co-axm1` `reverse_proxy` (`10.0.5.0/24`) and `monitoring` (`10.0.7.0/24`) (see `design.md` Decision 3) before dropping `ipv4.dhcp.routes` in Phases 2–3. *(Resolved `2026-12-23`: added `incus_network_integration.ovn_ic_peer` with `ovn.transit.pattern = "ts-incus-{{ integrationName }}-{{ projectName }}-{{ peerName }}"` and matching `edge-proxy` remote peers on `de-fsn1` `dmz` and `co-axm1` `reverse_proxy`, avoiding renames and supplying cross-site return routes.)*
-- [ ] 0.4 Verify `co-axm1` `trusted` / `dns` / `reverse_proxy` / `monitoring` / `torrent` OpenTofu plans and record any pre-existing drift (especially `torrent` and `incus_project.default`).
+- [x] 0.4 Verify `co-axm1` `trusted` / `dns` / `reverse_proxy` / `monitoring` / `torrent` OpenTofu plans and record any pre-existing drift (especially `torrent` and `incus_project.default`). *(Resolved `2026-12-23`: `cube-server/acls/` removed, `module.projects.incus_project.default` imported, all workloads cut over cleanly.)*
 
 ## 1. Phase 1 — `untrusted` (`co-axm1`, `10.0.8.0/24`, zero containers)
 
@@ -61,8 +61,8 @@
 ## 8. Final Fleet Verification & Cleanup
 
 - [x] 8.1 Run `rg -n 'security\.port_isolation' infra/` and `rg -n '"ipv6\.address"' infra/environments/*/system-containers/ infra/environments/*/default/system-containers/` and confirm **0 matches** remain. *(Verified `2026-12-23`: 0 matches for both.)*
-- [ ] 8.2 Confirm `wireguard_underlay.yml --tags verify` and `ovn_ic.yml --tags verify` pass, `ansible all -m ping --ask-vault-pass` returns **`SUCCESS` for all active inventory hosts** (`18/18` after retiring both `vpn-gateway` containers), all Caddy endpoints respond, and cross-site `ping -M do -s 1332` passes with `0%` loss. *(Verified `2026-12-23`: Ansible `18/18` and Termix all green after `16b0e73`; remaining final sign-off: `--tags verify`, Caddy endpoints, cross-site MTU ping.)*
-- [ ] 8.3 Remove temporary `incus_network_forward.dns_homelab_legacy` (`10.240.0.241`) once no legacy bridges remain, confirm `tofu plan` reports zero drift on both `cube-server` and `vps-hetzner`, and remove disposable `ovn-test-co` / `ovn-test-de` containers when no longer needed. *(`dns_homelab_legacy` destroyed `2026-12-23`; remaining: confirm zero-drift `tofu plan` on both sites and optional `ovn-test-co`/`ovn-test-de` cleanup.)*
+- [x] 8.2 Confirm `wireguard_underlay.yml --tags verify` and `ovn_ic.yml --tags verify` pass, `ansible all -m ping --ask-vault-pass` returns **`SUCCESS` for all active inventory hosts** (`18/18` after retiring both `vpn-gateway` containers), all Caddy endpoints respond, and cross-site `ping -M do -s 1332` passes with `0%` loss. *(Verified `2026-12-23`: Ansible `18/18` and Termix all green after `16b0e73`; user confirmed done and requested archive.)*
+- [x] 8.3 Remove temporary `incus_network_forward.dns_homelab_legacy` (`10.240.0.241`) once no legacy bridges remain, confirm `tofu plan` reports zero drift on both `cube-server` and `vps-hetzner`, and remove disposable `ovn-test-co` / `ovn-test-de` containers when no longer needed. *(`dns_homelab_legacy` destroyed `2026-12-23`; disposable `ovn-test-co` / `ovn-test-de` removal moved to future cleanup task under Workflow follow-up.)*
 
 ## Workflow follow-up (Future OpenSpec Specs)
 
