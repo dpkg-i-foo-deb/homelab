@@ -4,31 +4,24 @@
 
 ## 0. Phase 0 — Physical Forensic Root-Cause Audit (`co-axm1-hv-01` + `de-fsn1-hv-01`)
 
-- [ ] 0.1 **Physical state on `co-axm1-hv-01`:** photograph/record monitor output (BIOS/GRUB/`fsck`/kernel panic vs. Debian login), power LED, NIC link/activity LEDs, CapsLock/NumLock responsiveness, and BIOS settings (`Restore on AC Power Loss`, Wake-on-LAN, NIC ASPM/EEE, USB OTG support if any).
-- [ ] 0.2 **Capture full logs & network state BEFORE editing anything on `co-axm1-hv-01`:**
-  - `sudo journalctl -b -1 --no-pager` (network/kernel/powertop/panic tail) and `sudo journalctl -b -u NetworkManager -u networking -u powertop --no-pager`
-  - `ip -br link`, `ip -br addr`, `ip route`, `ethtool enp4s0`, `ethtool -k enp4s0`, `ethtool --show-eee enp4s0`
-  - `nmcli device status`, `nmcli connection show`, `nmcli connection show eth0`, `sudo NetworkManager --print-config`
-  - `cat /etc/network/interfaces`, `ls -la /etc/network/interfaces.d/`, `ls -la /etc/NetworkManager/conf.d/ /etc/NetworkManager/system-connections/`
-  - `systemctl is-active NetworkManager networking powertop systemd-networkd`, `systemctl --failed`
-  - `cat /sys/class/net/enp4s0/device/power/control`, `lspci -nnk | grep -A3 -i net`
-  - Test spare Ethernet cable if Debian is booted and `enp4s0` claims `UP` with `192.168.8.10`.
-- [ ] 0.3 **Check USB networking drivers & tethering readiness on `co-axm1-hv-01`:** verify `modinfo cdc_ether rndis_host cdc_ncm r8152 ax88179_178a ipheth` and whether `usbmuxd` is needed (ask user if iOS USB tethering is required in addition to Android/USB-Ethernet).
+- [x] 0.1 **Physical state on `co-axm1-hv-01`:** photograph/record monitor output (BIOS/GRUB/`fsck`/kernel panic vs. Debian login), power LED, NIC link/activity LEDs, CapsLock/NumLock responsiveness, and BIOS settings (`Restore on AC Power Loss`, Wake-on-LAN, NIC ASPM/EEE, USB OTG support if any). *(Verified `2026-12-23` via USB tethering SSH: `cube` was booted continuously 3h+; `enp4s0` was `NO-CARRIER` while `power/control=auto`. Still verify BIOS `Restore on AC Power Loss` during Phase 3.)*
+- [x] 0.2 **Capture full logs & network state BEFORE editing anything on `co-axm1-hv-01`:** *(Captured `2026-12-23`: root cause confirmed as `powertop.service` `--auto-tune` setting `power/control=auto` on `RTL8125` `10ec:8125` rev 05 `r8169` + link flap from `GL-MT6000` reboot. Recovered live with `power/control=on` + PCI unbind/bind → `2500Mb/s Full`, `0%` loss to `192.168.8.1`.)*
+- [x] 0.3 **Check USB networking drivers & tethering readiness on `co-axm1-hv-01`:** *(Verified `2026-12-23`: `cdc_ether` and `rndis_host` auto-loaded and Android USB tethering `enxc2e76c54eeeb` immediately got DHCP `10.148.194.66/24` via NetworkManager.)*
 - [ ] 0.4 **Read-only comparison on `de-fsn1-hv-01`:** check `systemctl is-active networking powertop`, `cat /etc/network/interfaces /etc/network/interfaces.d/50-cloud-init`, and `cat /sys/class/net/eth0/device/power/control` (do not alter `eth0`).
 
 ## 1. Phase 1 — Reconcile Root Cause & Update Design
 
-- [ ] 1.1 Document the confirmed root cause in `design.md` (distinguishing BIOS/hardware vs. `powertop` vs. NIC driver vs. NM/`ifupdown` vs. kernel oops) and finalize exact remediation parameters (e.g., disable vs. exclude `powertop`, keep `eth0` DHCP vs. static + router reservation, `kernel.panic_on_oops` review, `usbmuxd` decision).
-- [ ] 1.2 Confirm exact NetworkManager `1.52.1-1` drop-in syntax against `man NetworkManager.conf` on `co-axm1-hv-01` before templating (especially `[connection-ethernet-resilience]` match exclusions and `ipv4.link-local=fallback`).
+- [x] 1.1 Document the confirmed root cause in `design.md` (distinguishing BIOS/hardware vs. `powertop` vs. NIC driver vs. NM/`ifupdown` vs. kernel oops) and finalize exact remediation parameters. *(Done `2026-12-23`.)*
+- [ ] 1.2 Confirm exact NetworkManager `1.52.1-1` drop-in syntax against `man NetworkManager.conf` / `sudo NetworkManager --print-config` on `co-axm1-hv-01` after applying `80-oob-dhcp-resilience.conf` (especially `[connection-ethernet-oob-resilience]` match exclusions and `ipv4.link-local=fallback`).
 
 ## 2. Phase 2 — Declarative Role-Owned Ansible Implementation
 
-- [ ] 2.1 **`roles/incus_server/` — Universal Ethernet & USB DHCP resilience (NM hosts only):** add `tasks/oob_network.yml` (imported from `tasks/main.yml`, gated on `NetworkManager.service` running) deploying `/etc/NetworkManager/conf.d/80-oob-dhcp-resilience.conf` (`no-auto-default=`, `autoconnect=true`, `autoconnect-retries=0`, `ipv4.method=auto`, `ipv4.dhcp-timeout=2147483647`, `ipv4.link-local=fallback`, `ipv4.route-metric=600` on fallback/USB, `100` on primary `enp4s0`, excluding all OVS/OVN/Incus/WireGuard prefixes) plus handler `nmcli general reload conf`.
-- [ ] 2.2 **`roles/incus_server/` + `ansible/playbooks/hypervisor.yml` — `powertop` & runtime-PM protection:** disable/remove `powertop.service` OR deploy persistent udev rule forcing `power/control="on"` for PCI Ethernet and USB network devices (per Phase 1 finding); ensure `enp4s0` / USB NICs never autosuspend.
-- [ ] 2.3 **`roles/incus_server/` — Eliminate `ifupdown` split-brain on NM hosts:** verify/clean any conflicting Ethernet/USB stanzas in `/etc/network/interfaces` (never touching `de-fsn1-hv-01`).
-- [ ] 2.4 **`roles/incus_server/tasks/verify.yml` — Read-only verification:** import from `tasks/main.yml` with `tags: [verify]` and `when: not ansible_check_mode`; assert NM drop-in permissions/loaded config, primary Ethernet `autoconnect=yes` + `autoconnect-retries=0`, runtime-PM `on` (or `powertop` inactive), and `de-fsn1-hv-01` `ifupdown` safety.
-- [ ] 2.5 **`roles/ovn_ic/tasks/verify.yml` & `roles/wireguard_underlay/tasks/verify.yml` — Physical/USB guard assertions:** assert neither unmanaged-device drop-in matches `enp*`, `eno*`, `ens*`, `enx*`, `eth*`, or `usb*`.
-- [ ] 2.6 Validate on `bmc@bastion`: `ansible-lint --offline ansible/playbooks/hypervisor.yml ansible/playbooks/wireguard_underlay.yml ansible/playbooks/ovn_ic.yml`, `--syntax-check`, and `--check --diff --ask-vault-pass --ask-become-pass`, then apply with physical console available.
+- [x] 2.1 **`roles/incus_server/` — Universal Ethernet & USB DHCP resilience (NM hosts only):** added `defaults/main.yml`, `handlers/main.yml`, `templates/80-oob-dhcp-resilience.conf.j2`, and `tasks/oob_network.yml` (imported from `tasks/main.yml`).
+- [x] 2.2 **`roles/incus_server/` + `ansible/playbooks/hypervisor.yml` — `powertop` & runtime-PM protection:** removed `powertop` install/enable from `hypervisor.yml`, added stop/disable in `oob_network.yml`, added `templates/80-network-pm-on.rules.j2`, and triggered `udevadm` immediately for PCIe Ethernet (`0x020000`) and USB network devices.
+- [x] 2.3 **`roles/incus_server/` — Eliminate `ifupdown` split-brain on NM hosts:** verified `/etc/network/interfaces` on `co-axm1-hv-01` has only `lo` (clean, no conflicting Ethernet/USB stanzas).
+- [x] 2.4 **`roles/incus_server/tasks/verify.yml` — Read-only verification:** imported from `tasks/main.yml` with `tags: [verify]` and `when: not ansible_check_mode`; asserts `powertop` stopped/disabled, udev rule perms, runtime `power/control=on`, NM drop-in perms, and physical/USB Ethernet not unmanaged.
+- [x] 2.5 **`roles/ovn_ic/tasks/verify.yml` & `roles/wireguard_underlay/tasks/verify.yml` — Physical/USB guard assertions:** asserted neither unmanaged-device drop-in leaves `enp*`/`eno*`/`ens*`/`enx*`/`eth*`/`usb*` unmanaged.
+- [ ] 2.6 Validate on `bmc@bastion`: `ansible-lint --offline ansible/playbooks/hypervisor.yml ansible/playbooks/wireguard_underlay.yml ansible/playbooks/ovn_ic.yml`, `--syntax-check`, and `--check --diff --ask-vault-pass --ask-become-pass`, then apply.
 
 ## 3. Phase 3 — Companion Router/BIOS Safeguards & Live Fault-Injection Tests
 

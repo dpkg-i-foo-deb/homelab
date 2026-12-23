@@ -1,0 +1,15 @@
+---
+incus_oob_disable_powertop: true
+incus_oob_udev_pm_rule_path: /etc/udev/rules.d/80-network-pm-on.rules
+incus_oob_nm_dropin_path: /etc/NetworkManager/conf.d/80-oob-dhcp-resilience.conf
+incus_oob_nm_exclude_patterns:
+  - br-int
+  - ovs-system
+  - ovn-uplink
+  - incusovn*
+  - genev_sys_*
+  - veth*
+  - tap*
+  - ovn-*
+  - wg-*
+incus_oob_physical_iface_regex: '^(enp|eno|ens|enx|eth|usb)'

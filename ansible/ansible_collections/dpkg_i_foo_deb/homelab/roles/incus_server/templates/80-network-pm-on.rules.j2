@@ -1,0 +1,9 @@
+# Managed by Ansible (dpkg_i_foo_deb.homelab.incus_server).
+# Do not edit manually; changes will be overwritten.
+#
+# Keep PCIe Ethernet controllers and USB network/tethering devices powered on
+# so link flaps or router reboots cannot wedge NICs in runtime PM sleep.
+
+ACTION=="add|change", SUBSYSTEM=="pci", ATTR{class}=="0x020000", TEST=="power/control", ATTR{power/control}="on"
+ACTION=="add|change", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ENV{ID_USB_INTERFACES}=="*:0206*:*|*:020d*:*|*:e00103:*", TEST=="power/control", ATTR{power/control}="on"
+ACTION=="add|change", SUBSYSTEM=="usb", DRIVERS=="r8152|ax88179_178a|asix|cdc_ether|cdc_ncm|rndis_host|ipheth", TEST=="../power/control", ATTR{../power/control}="on"

@@ -16,7 +16,18 @@
   - **`roles/incus_server/tasks/sysctl.yml` sets `kernel.panic_on_oops = 1` + `kernel.panic = 10`** — worth checking in boot logs/screen in case of a driver oops loop.
   - `co-axm1-hv-01` runs **both** `NetworkManager 1.52.1-1` (owning `enp4s0` via `eth0`) and `networking` (`ifupdown`). `de-fsn1-hv-01` does **not** run NetworkManager (`ifupdown` + `50-cloud-init`).
 
-## Suspect Matrix (To Resolve in Phase 0)
+## Confirmed Root Cause (`2026-12-23`, Live Verified on `co-axm1-hv-01`)
+
+- **`cube` had never actually lost power** (3h+ continuous uptime; same `NetworkManager[1038]` PID).
+- **`powertop.service`** (`Type=oneshot`, `ExecStart=/usr/sbin/powertop --auto-tune`, `"Extend the battery life of laptop"`, enabled by `ansible/playbooks/hypervisor.yml`) ran at boot (`21:08:43 -05`) and set `/sys/class/net/enp4s0/device/power/control = auto` on the **Realtek RTL8125 2.5GbE (`10ec:8125` rev 05, `r8169` driver)**, which also has PCIe **ASPM L1 / L1.1 / L1.2** enabled.
+- When `GL-MT6000` rebooted (`23:37:45`–`54`), the link flap wedged `r8169` / RTL8125 into `NO-CARRIER` (leaving the router staring at `RX: 0`).
+- **Live recovery proof (zero reboot needed):** setting `power/control = on` + unbinding/rebinding `0000:04:00.0` on `r8169` immediately brought `enp4s0` back to **`2500Mb/s Full`**, `192.168.8.10/24`, `ping 192.168.8.1` `3/3` `0%` loss (`0.745 ms` avg).
+- **Bonus findings:**
+  - Android phone USB tethering (`enxc2e76c54eeeb`, `rndis_host`) already auto-activated via NetworkManager DHCP (`10.148.194.66/24`) — our `90-*-unmanaged.conf` drop-ins never interfered with `enp4s0` or USB!
+  - `eth0` on `enp4s0` is `ipv4.method: manual` (`192.168.8.10/24`), stored in `/etc/NetworkManager/system-connections/Wired connection 1.nmconnection`.
+  - `dmesg` `t=25.99s` warning is a benign `memcpy` fortify `WARNING` in kernel `6.12.122+deb13-amd64` `openvswitch` `validate_and_copy_set_tun` (no crash/panic, unrelated to `enp4s0`).
+
+## Suspect Matrix (Resolved for `co-axm1-hv-01`)
 
 | # | Suspect | How Phase 0 Confirms / Rules Out |
 | --- | --- | --- |

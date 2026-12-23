@@ -1,0 +1,123 @@
+---
+- name: Gather service facts for hypervisor OOB verification
+  ansible.builtin.service_facts:
+
+- name: Record whether NetworkManager is active for OOB verification
+  ansible.builtin.set_fact:
+    incus_oob_verify_nm_active: >-
+      {{
+        'NetworkManager.service' in ansible_facts.services and
+        ansible_facts.services['NetworkManager.service'].state == 'running'
+      }}
+
+- name: Verify powertop service is stopped and disabled
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.services['powertop.service'].state != 'running'
+      - ansible_facts.services['powertop.service'].status | default('') != 'enabled'
+    fail_msg: >-
+      powertop.service is still active or enabled on {{ inventory_hostname }}.
+      powertop --auto-tune can wedge PCIe/USB NICs during router reboots.
+  when:
+    - incus_oob_disable_powertop | bool
+    - "'powertop.service' in ansible_facts.services"
+
+- name: Stat udev network power-management rule
+  become: true
+  ansible.builtin.stat:
+    path: "{{ incus_oob_udev_pm_rule_path }}"
+  register: incus_oob_verify_udev_stat
+
+- name: Verify udev network power-management rule exists with safe permissions
+  ansible.builtin.assert:
+    that:
+      - incus_oob_verify_udev_stat.stat.exists
+      - incus_oob_verify_udev_stat.stat.pw_name == 'root'
+      - incus_oob_verify_udev_stat.stat.gr_name == 'root'
+      - incus_oob_verify_udev_stat.stat.mode == '0644'
+    fail_msg: >-
+      Expected {{ incus_oob_udev_pm_rule_path }} (root:root 0644) on
+      {{ inventory_hostname }}.
+
+- name: Discover physical and USB network interfaces for runtime-PM check
+  ansible.builtin.find:
+    paths: /sys/class/net
+    file_type: link
+    depth: 1
+  register: incus_oob_verify_net_ifaces
+
+- name: Stat runtime power/control files for physical and USB NICs
+  ansible.builtin.stat:
+    path: "{{ item.path }}/device/power/control"
+  loop: "{{ incus_oob_verify_net_ifaces.files | selectattr('path', 'search', '/(enp|eno|ens|enx|eth|usb)') | list }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  register: incus_oob_verify_pm_stats
+
+- name: Read runtime power/control values for physical and USB NICs
+  ansible.builtin.slurp:
+    src: "{{ item.stat.path }}"
+  loop: "{{ incus_oob_verify_pm_stats.results | selectattr('stat.exists') | list }}"
+  loop_control:
+    label: "{{ item.stat.path }}"
+  register: incus_oob_verify_pm_values
+
+- name: Verify physical and USB NIC runtime power management stays on
+  ansible.builtin.assert:
+    that:
+      - (item.content | b64decode | trim) == 'on'
+    fail_msg: >-
+      Runtime PM is {{ item.content | b64decode | trim }} instead of 'on' for
+      {{ item.source }} on {{ inventory_hostname }}.
+  loop: "{{ incus_oob_verify_pm_values.results | default([]) }}"
+  loop_control:
+    label: "{{ item.source }}"
+
+- name: Stat NetworkManager OOB DHCP resilience drop-in
+  become: true
+  ansible.builtin.stat:
+    path: "{{ incus_oob_nm_dropin_path }}"
+  register: incus_oob_verify_nm_dropin
+  when: incus_oob_verify_nm_active | bool
+
+- name: Verify NetworkManager OOB DHCP resilience drop-in permissions
+  ansible.builtin.assert:
+    that:
+      - incus_oob_verify_nm_dropin.stat.exists
+      - incus_oob_verify_nm_dropin.stat.pw_name == 'root'
+      - incus_oob_verify_nm_dropin.stat.gr_name == 'root'
+      - incus_oob_verify_nm_dropin.stat.mode == '0644'
+    fail_msg: >-
+      Expected {{ incus_oob_nm_dropin_path }} (root:root 0644) on
+      {{ inventory_hostname }}.
+  when: incus_oob_verify_nm_active | bool
+
+- name: Read NetworkManager device states for OOB Ethernet verification
+  become: true
+  ansible.builtin.command:
+    argv:
+      - nmcli
+      - -t
+      - -f
+      - DEVICE,STATE
+      - device
+      - status
+  register: incus_oob_verify_nm_devices
+  changed_when: false
+  check_mode: false
+  when: incus_oob_verify_nm_active | bool
+
+- name: Verify physical and USB Ethernet interfaces are never unmanaged
+  ansible.builtin.assert:
+    that:
+      - >-
+        (incus_oob_verify_nm_devices.stdout_lines
+         | select('match', '^(enp|eno|ens|enx|eth|usb)[^:]*:unmanaged$')
+         | list | length) == 0
+    fail_msg: >-
+      NetworkManager is leaving physical/USB Ethernet device(s) unmanaged on
+      {{ inventory_hostname }}:
+      {{ incus_oob_verify_nm_devices.stdout_lines
+         | select('match', '^(enp|eno|ens|enx|eth|usb)[^:]*:unmanaged$')
+         | list }}.
+  when: incus_oob_verify_nm_active | bool

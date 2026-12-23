@@ -1,0 +1,21 @@
+---
+- name: Reload udev rules for network power management
+  become: true
+  ansible.builtin.command:
+    argv:
+      - udevadm
+      - control
+      - --reload-rules
+  changed_when: true
+  when: not ansible_check_mode
+
+- name: Reload NetworkManager configuration for OOB DHCP resilience
+  become: true
+  ansible.builtin.command:
+    argv:
+      - nmcli
+      - general
+      - reload
+      - conf
+  changed_when: true
+  when: not ansible_check_mode

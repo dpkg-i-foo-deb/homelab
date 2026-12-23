@@ -1,0 +1,70 @@
+---
+- name: Gather service facts for hypervisor OOB network hardening
+  ansible.builtin.service_facts:
+
+- name: Record whether NetworkManager is active on hypervisor
+  ansible.builtin.set_fact:
+    incus_oob_nm_active: >-
+      {{
+        'NetworkManager.service' in ansible_facts.services and
+        ansible_facts.services['NetworkManager.service'].state == 'running'
+      }}
+
+- name: Disable and stop powertop service to prevent NIC runtime-PM wedges
+  become: true
+  ansible.builtin.systemd_service:
+    name: powertop.service
+    state: stopped
+    enabled: false
+    masked: false
+  when:
+    - incus_oob_disable_powertop | bool
+    - "'powertop.service' in ansible_facts.services"
+    - not ansible_check_mode
+
+- name: Deploy udev rule keeping PCIe Ethernet and USB network devices powered on
+  become: true
+  ansible.builtin.template:
+    src: 80-network-pm-on.rules.j2
+    dest: "{{ incus_oob_udev_pm_rule_path }}"
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Reload udev rules for network power management
+
+- name: Deploy NetworkManager universal Ethernet and USB DHCP resilience drop-in
+  become: true
+  ansible.builtin.template:
+    src: 80-oob-dhcp-resilience.conf.j2
+    dest: "{{ incus_oob_nm_dropin_path }}"
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Reload NetworkManager configuration for OOB DHCP resilience
+  when: incus_oob_nm_active | bool
+
+- name: Flush handlers so udev and NetworkManager policies are live
+  ansible.builtin.meta: flush_handlers
+
+- name: Apply network power-on udev rule to active PCIe Ethernet controllers
+  become: true
+  ansible.builtin.command:
+    argv:
+      - udevadm
+      - trigger
+      - --action=change
+      - --subsystem-match=pci
+      - --attr-match=class=0x020000
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Apply network power-on udev rule to active USB network devices
+  become: true
+  ansible.builtin.command:
+    argv:
+      - udevadm
+      - trigger
+      - --action=change
+      - --subsystem-match=usb
+  changed_when: false
+  when: not ansible_check_mode

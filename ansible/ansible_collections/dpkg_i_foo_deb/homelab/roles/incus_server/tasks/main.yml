@@ -6,3 +6,10 @@
   ansible.builtin.import_tasks: modprobe.yml
 - name: Package configuration
   ansible.builtin.import_tasks: packages.yml
+- name: Harden out-of-band hypervisor networking
+  ansible.builtin.import_tasks: oob_network.yml
+- name: Verify hypervisor out-of-band networking state
+  ansible.builtin.import_tasks: verify.yml
+  tags:
+    - verify
+  when: not ansible_check_mode
