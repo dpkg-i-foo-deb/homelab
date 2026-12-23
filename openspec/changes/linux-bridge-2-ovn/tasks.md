@@ -73,4 +73,5 @@
 - Propose a future OpenSpec change to **migrate container databases to a single highly available, distributed datastore** spanning `co-axm1` and `de-fsn1`.
 - Propose a future OpenSpec change to **re-create the rescue WireGuard VPN properly** (replacing the retired `vpn-gateway` `wg_admin` setup).
 - Propose a future OpenSpec change to **integrate the GL.iNet router (`192.168.8.1`)** into the homelab setup (reachable from Termix, manageable via Ansible, and attached to the rescue WireGuard VPN).
+- Propose a future OpenSpec change to **refactor Incus projects**: migrate live instances from `default` into `production`, create `research-and-development` for disposable experimentation/breakage, and create `testing` as a full mirror/copy of the homelab for pre-production validation.
 - Archive `linux-bridge-2-ovn` once Phase 8 passes.
