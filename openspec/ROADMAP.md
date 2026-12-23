@@ -15,8 +15,10 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
 
 ## Networking, DNS & OVN
 
-- [ ] **Distributed Incus OVN Network ACLs** — design and deploy stateful micro-segmentation across `co-axm1` and `de-fsn1`, replacing the removed `security.port_isolation` flags and legacy `cube-server/acls/` module. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Distributed Incus OVN Network ACLs for homelab hardening** — design and deploy stateful micro-segmentation across `co-axm1` and `de-fsn1` for overall homelab hardening, replacing the removed `security.port_isolation` flags and legacy `cube-server/acls/` module (and pairing with Zot registry peering validation below). *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Enforce Blocky DNS usage on `de-fsn1` (`vps-hetzner`) instances** — configure `dns.nameservers` to point to Blocky rather than external defaults. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **HA VPN with device ad-blocking & scalable WireGuard-based FOSS VPN research** — research FOSS WireGuard-based VPN solutions that are easier to scale than Headscale (currently `de-fsn1-vpn`), implement a highly available VPN supporting ad-blocking on client devices, and revisit `co-axm1-dns-vpn`'s Blocky `customDNS.mapping` target (`blocky_reverse_proxy_target`).
+- [ ] **Re-validate Zot registry networking (port `:5000` workaround)** — check whether the split `:5000` port requirement (originally introduced for the legacy Linux bridge setup) is still needed under OVN, or whether safe explicit peerings combined with OVN ACLs allow direct access cleanly across networks/sites.
 - [ ] **Re-create the rescue WireGuard VPN properly** — design a clean, declarative replacement for the retired `vpn-gateway` `wg_admin` and untracked `wg_rescue` tunnels. *(Origin: `linux-bridge-2-ovn`, `network-cleanup-and-nm-hardening`)*
 - [ ] **Integrate the GL.iNet router (`192.168.8.1`)** — make it reachable from Termix, manageable via Ansible (avoiding manual LuCI-only edits), and attached to the rescue WireGuard VPN. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Rename `co-axm1` `reverse_proxy` network to `dmz`** — match `de-fsn1` (`vps-hetzner`) naming, simplify cross-site OVN-IC peering onto the standard `ovn-ic` integration, and retire the `ovn-ic-peer` workaround. *(Origin: `linux-bridge-2-ovn`)*
@@ -30,6 +32,7 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
   - **`production`**: zero direct agent access (changes arrive strictly via Ansible and OpenTofu; nothing manual allowed).
   - **`research-and-development`**: full unrestricted agent access with permissions explicitly provisioned.
   - **`testing`**: read-only agent access. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Improve and harden Keycloak deployment** — harden configuration, enable passkey (WebAuthn) support, and create/apply a custom theme.
 - [ ] **Security audit & credential rotation** — analyze and rotate Incus TLS certificates, Ansible Vault passwords, and automation/CI-pipeline SSH keys and secrets. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Harden the Ansible automation user** — ensure passwordless `sudo` while enforcing that only the exact SSH public keys declared in the repository are authorized (`exclusive`). *(Origin: `linux-bridge-2-ovn`)*
 
