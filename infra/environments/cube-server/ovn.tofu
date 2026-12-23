@@ -235,3 +235,83 @@ resource "incus_network_forward" "dns_homelab_legacy" {
     },
   ]
 }
+
+resource "incus_network_peer" "trusted_remote" {
+  name               = "ovn-ic-peer"
+  network            = module.networks.trusted.name
+  type               = "remote"
+  target_integration = incus_network_integration.ovn_ic.name
+  description        = "Remote OVN-IC peering for trusted across co-axm1 and de-fsn1"
+}
+
+resource "incus_network_peer" "trusted_to_reverse_proxy" {
+  name           = "reverse-proxy-peer"
+  network        = module.networks.trusted.name
+  type           = "local"
+  target_network = module.networks.reverse_proxy.name
+  target_project = "default"
+  description    = "Local peering from trusted to reverse_proxy"
+}
+
+resource "incus_network_peer" "reverse_proxy_to_trusted" {
+  name           = "trusted-peer"
+  network        = module.networks.reverse_proxy.name
+  type           = "local"
+  target_network = module.networks.trusted.name
+  target_project = "default"
+  description    = "Local peering from reverse_proxy to trusted (Code/Media/Registry)"
+}
+
+resource "incus_network_peer" "trusted_to_dns" {
+  name           = "dns-peer"
+  network        = module.networks.trusted.name
+  type           = "local"
+  target_network = module.networks.dns.name
+  target_project = "default"
+  description    = "Local peering from trusted to dns (10.0.2.5)"
+}
+
+resource "incus_network_peer" "dns_to_trusted" {
+  name           = "trusted-peer"
+  network        = module.networks.dns.name
+  type           = "local"
+  target_network = module.networks.trusted.name
+  target_project = "default"
+  description    = "Local peering from dns to trusted"
+}
+
+resource "incus_network_peer" "trusted_to_monitoring" {
+  name           = "monitoring-peer"
+  network        = module.networks.trusted.name
+  type           = "local"
+  target_network = module.networks.monitoring.name
+  target_project = "default"
+  description    = "Local peering from trusted to monitoring"
+}
+
+resource "incus_network_peer" "monitoring_to_trusted" {
+  name           = "trusted-peer"
+  network        = module.networks.monitoring.name
+  type           = "local"
+  target_network = module.networks.trusted.name
+  target_project = "default"
+  description    = "Local peering from monitoring to trusted"
+}
+
+resource "incus_network_peer" "trusted_to_management" {
+  name           = "management-peer"
+  network        = module.networks.trusted.name
+  type           = "local"
+  target_network = module.networks.management.name
+  target_project = "default"
+  description    = "Local peering from trusted to management"
+}
+
+resource "incus_network_peer" "management_to_trusted" {
+  name           = "trusted-peer"
+  network        = module.networks.management.name
+  type           = "local"
+  target_network = module.networks.trusted.name
+  target_project = "default"
+  description    = "Local peering from management to trusted"
+}
