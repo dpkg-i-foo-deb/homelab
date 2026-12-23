@@ -24,7 +24,7 @@ Hybrid homelab Infrastructure-as-Code split across two independent **Incus** dep
 
 ## Architecture Constraints
 - **No Kubernetes.** Do not propose or deploy Kubernetes (including k3s, microk8s, or k0s).
-- **Prefer FOSS.** Choose free and open-source software over proprietary options by default, allowing pragmatic exceptions where justified (e.g., Google Antigravity, Cloudflare DNS).
+- **Prefer FOSS (no paywalls).** Choose free and open-source software over proprietary options by default with a hard constraint of **no paywalls**, allowing pragmatic exceptions where justified (e.g., Google Antigravity, Cloudflare DNS).
 - **High Availability pattern.** When HA is desired, implement it using **Caddy** and **Podman** containers distributed across **Incus** servers.
 - **Avoid Docker Hub / Docker Registry.** Prefer the homelab Zot registry, then `ghcr.io`, `quay.io`, or other OCI registries; treat Docker Hub as an absolute last resort.
 - **Public bootstrap images.** Critical bootstrap services (such as **Caddy** and **Zot**) must be pullable from public registries without depending on the private registry or each other (avoid chicken-and-egg deadlocks).

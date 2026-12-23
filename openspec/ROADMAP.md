@@ -38,6 +38,7 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
   - **`testing`**: read-only agent access. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Improve and harden Keycloak deployment** — harden configuration, enable passkey (WebAuthn) support, and create/apply a custom theme.
 - [ ] **Migrate all encrypted Ansible variables to per-host vault files** — move every inline `!vault` variable out of `group_vars/all.yml`, playbooks (e.g., `reverse_proxy.yml`), and shared files into `host_vars/<host>/vault.yml`.
+- [ ] **Evaluate a FOSS, no-paywall secret manager to reduce Ansible Vault reliance** — research self-hosted, truly open-source secret managers (e.g., OpenBao, Infisical CE, or similar — zero paywalls, no Kubernetes) to centralize runtime and automation secrets.
 - [ ] **Security audit & credential rotation** — analyze and rotate Incus TLS certificates, Ansible Vault passwords, and automation/CI-pipeline SSH keys and secrets. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Harden the Ansible automation user** — ensure passwordless `sudo` while enforcing that only the exact SSH public keys declared in the repository are authorized (`exclusive`). *(Origin: `linux-bridge-2-ovn`)*
 
