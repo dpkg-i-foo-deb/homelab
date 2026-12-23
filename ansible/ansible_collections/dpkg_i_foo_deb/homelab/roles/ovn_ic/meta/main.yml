@@ -1,0 +1,20 @@
+---
+galaxy_info:
+  author: Mateo Estrada Ramirez
+  description: Independent per-site OVS/OVN control planes interconnected via OVN-IC over wg-ovn
+  license: GPL-2.0-or-later
+  min_ansible_version: '2.15'
+  platforms:
+    - name: Debian
+      versions:
+        - all
+    - name: Ubuntu
+      versions:
+        - all
+  galaxy_tags:
+    - ovn
+    - ovs
+    - networking
+    - homelab
+
+dependencies: []

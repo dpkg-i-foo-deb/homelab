@@ -1,0 +1,40 @@
+---
+- name: Configure OVS, OVN, and OVN-IC fabric over wg-ovn
+  hosts: ovn_ic_az
+  gather_facts: true
+  roles:
+    - role: dpkg_i_foo_deb.homelab.ovn_ic
+  post_tasks:
+    - name: Read global OVN-IC Southbound registration state
+      become: true
+      ansible.builtin.command:
+        argv:
+          - ovn-ic-sbctl
+          - "--db=tcp:{{ ovn_ic_db_ip }}:{{ ovn_ic_sb_port }}"
+          - show
+      register: ovn_ic_verify_az_show
+      changed_when: false
+      check_mode: false
+      run_once: true
+      delegate_to: "{{ ovn_ic_db_host }}"
+      tags:
+        - verify
+      when: not ansible_check_mode
+
+    - name: Verify all Availability Zones and gateway chassis are registered
+      ansible.builtin.assert:
+        that:
+          - "('availability-zone ' ~ hostvars[item]['ovn_az_name']) in ovn_ic_verify_az_show.stdout"
+          - "('hostname: ' ~ hostvars[item]['ansible_facts']['hostname']) in ovn_ic_verify_az_show.stdout"
+          - "('ip: ' ~ hostvars[item]['wg_address'].split('/')[0]) in ovn_ic_verify_az_show.stdout"
+          - "'type: geneve' in ovn_ic_verify_az_show.stdout"
+        fail_msg: >-
+          AZ {{ hostvars[item]['ovn_az_name'] }} / host
+          {{ hostvars[item]['ansible_facts']['hostname'] }} / IP
+          {{ hostvars[item]['wg_address'].split('/')[0] }} not found in
+          ovn-ic-sbctl show output: {{ ovn_ic_verify_az_show.stdout }}
+      loop: "{{ groups[ovn_ic_az_group] }}"
+      run_once: true
+      tags:
+        - verify
+      when: not ansible_check_mode

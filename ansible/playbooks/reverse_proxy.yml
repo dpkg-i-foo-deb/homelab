@@ -184,7 +184,7 @@
             )
 
 - name: Configure reverse proxy on home server
-  hosts: cube-reverse-proxy
+  hosts: co-axm1-proxy
   tasks:
     - name: Login to homelab registry
       ansible.builtin.import_role:
@@ -229,7 +229,7 @@
             GOGC: '200'
 
 - name: Configure reverse proxy on public internet VPS
-  hosts: hetzner-reverse-proxy
+  hosts: de-fsn1-proxy
   tags:
     - public-caddy-deploy
   tasks:

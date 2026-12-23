@@ -1,0 +1,19 @@
+---
+galaxy_info:
+  author: Mateo Estrada Ramirez
+  description: Encrypted hub-and-spoke WireGuard underlay for homelab hypervisors
+  license: GPL-2.0-or-later
+  min_ansible_version: '2.15'
+  platforms:
+    - name: Debian
+      versions:
+        - all
+    - name: Ubuntu
+      versions:
+        - all
+  galaxy_tags:
+    - wireguard
+    - networking
+    - homelab
+
+dependencies: []

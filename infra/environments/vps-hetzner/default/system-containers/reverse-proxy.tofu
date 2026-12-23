@@ -38,51 +38,6 @@ resource "incus_instance" "reverse_proxy" {
       "security.ipv4_filtering" = true
       "security.ipv6_filtering" = true
       "security.mac_filtering"  = true
-      "security.port_isolation" = true
-    }
-  }
-
-  device {
-    name = "http-tcp"
-    type = "proxy"
-
-    properties = {
-      listen  = "tcp:46.224.174.85:80"
-      connect = "tcp:0.0.0.0:80"
-      nat     = "true"
-    }
-  }
-
-  device {
-    name = "http-udp"
-    type = "proxy"
-
-    properties = {
-      listen  = "udp:46.224.174.85:80"
-      connect = "udp:0.0.0.0:80"
-      nat     = "true"
-    }
-  }
-
-  device {
-    name = "https-tcp"
-    type = "proxy"
-
-    properties = {
-      listen  = "tcp:46.224.174.85:443"
-      connect = "tcp:0.0.0.0:443"
-      nat     = "true"
-    }
-  }
-
-  device {
-    name = "https-udp"
-    type = "proxy"
-
-    properties = {
-      listen  = "udp:46.224.174.85:443"
-      connect = "udp:0.0.0.0:443"
-      nat     = "true"
     }
   }
 

@@ -1,0 +1,47 @@
+# AGENTS.md
+
+Lean, vendor-neutral context for AI coding agents working in this homelab repository.
+
+## Overview
+Hybrid homelab Infrastructure-as-Code split across two independent **Incus** deployments:
+- **`co-axm1`** (`cube-server`, Armenia/Quindío CO, on-prem; hypervisor `co-axm1-hv-01` at `192.168.8.10`, Incus remote `cube`, subnets `10.0.0.0/21` / `10.0.x.0/24`) — local workloads.
+- **`de-fsn1`** (`vps-hetzner`, Falkenstein DE, cloud; hypervisor `de-fsn1-hv-01` at `46.224.174.85`, Incus remote `hetzner-vps`, subnets `10.0.251.0/22` / `10.0.25x.0/24`) — public-facing and cloud workloads.
+
+## Repository Layout
+- `infra/environments/cube-server/` — OpenTofu (`.tofu`) config for local Incus networks, ACLs, storage, cloud-init, and system containers.
+- `infra/environments/vps-hetzner/` — OpenTofu config for the VPS Incus deployment.
+- `ansible/` — Playbooks (`ansible/playbooks/site.yml` + per-stack playbooks), templates, inventory (`ansible/inventory/production/hosts.yaml`), roles, and vendored collections.
+- `.woodpecker/` — Woodpecker CI/CD pipelines.
+- `scripts/` — Standalone helper scripts.
+
+## Critical Safety Rules
+1. **Work on feature branches, never push unverified changes to `main`.** Woodpecker auto-deploys from `main` (e.g., `.woodpecker/deploy-site.yml` runs on push to `main` and daily at `03:00`).
+2. **Never break out-of-band hypervisor access.** Keep direct host access (`192.168.8.10` / Hetzner public IP) independent of overlay networks, VPNs, or reverse-proxy changes.
+3. **Prefer zero-reinstall, parallel migrations.** When changing networks or core services, stand up the new stack alongside existing bridges/services and migrate one low-risk container at a time.
+4. **Never commit plaintext secrets or unencrypted vault files.** Keep credentials in Ansible Vault / environment variables / CI secrets.
+5. **Do not modify unrelated dirty files** without asking (check `git status` first).
+6. **Check all existing port bindings before touching hypervisor ports.** Search all `type = "proxy"`, `listen`, `connect`, and service port definitions across `infra/` and `ansible/` (without truncating results) before choosing or changing any host-level port. Never assume a port range is free (e.g., `hetzner-hypervisor` already proxies `51820–51823/udp` to `vpn-gateway`).
+
+## Key Conventions
+- **Ansible**: `ansible.cfg` configures `inventory = ansible/inventory/production`, `roles_path = ansible/roles:./`, and `collections_path = ansible/ansible_collections:./:/usr/share/ansible/collections`. Collections are listed in `requirements.yml`.
+- **OpenTofu**: Uses `lxc/incus` provider (`version = "1.2.1"`). Keep `cube-server` and `vps-hetzner` subnets non-overlapping. State lives on the bastion host (not accessible from `code-server`), so skip `tofu plan`/`apply` here.
+- **Networking**: When stacking OVN (Geneve) over WireGuard, account for encapsulation overhead (`bridge.mtu = "1360"` for `wg-ovn` MTU `1420`). Always set `ipv4.nat = true` on `type = "ovn"` networks behind a bridged `ovn-uplink` (Incus's `pstrt.ovn-uplink` only masquerades the uplink subnet, not `ipv4.routes`; OVN scopes SNAT strictly to `outport == "incus-net*-lr-lrp-ext"`, preserving native source IPs across OVN-IC transit switches), and keep each OVN subnet in `ovn-uplink`'s `ipv4.routes` so hypervisors retain inbound routes from legacy bridges. On `nic_ovn` instance NICs, omit `security.port_isolation` (use OVN ACLs instead) and omit `ipv6.address = "none"` (set it on the OVN network instead — Incus rejects disabling IP allocation on only one protocol per OVN NIC). Preserve Debian's `/etc/openvswitch/system-id.conf` as the authoritative OVS `system-id`, and do not declare default `network.ovn.northbound_connection` via `incus_server`.
+- **Linting**: Let `.ansible-lint` (`profile: production`, `strict: true`) enforce Ansible style rules rather than duplicating style checklists here.
+- **Commit Messages**: End every commit subject line with a single descriptive emoji summarizing the change (e.g., `Add ZRAM config to hypervisors 🧠`). When an AI agent materially authored or co-authored the commit, include a blank line followed by a verified `Co-authored-by:` trailer (never invent an unverified email, as GitHub maps emails to real accounts). For Gemini / Antigravity sessions, use the verified Google account: `Co-authored-by: Gemini <200291788+gemini-code-assist@users.noreply.github.com>` (no separate official Antigravity GitHub account exists).
+- **Ansible Verification Convention**: Roles managing critical infrastructure should include a read-only `tasks/verify.yml` imported from `tasks/main.yml` with `tags: [verify]` and `when: not ansible_check_mode` (runs automatically on every apply; run standalone via `--tags verify` or bypass via `--skip-tags verify`). Prefer native modules (`service_facts`, `stat`, `slurp`, `wait_for`, `setup` facts) over shelling out; when falling back to `ansible.builtin.command`, always use list-form `argv:`, `changed_when: false`, and `check_mode: false`. Put cross-host assertions in playbook `post_tasks:` (`run_once: true`) after all hosts converge.
+
+## Validation Commands
+Run only the checks relevant to what you changed (do not apply live infra changes without explicit approval):
+```bash
+# Ansible
+ansible-lint ansible/playbooks/
+ansible-playbook --syntax-check ansible/playbooks/site.yml
+ansible-playbook --check --diff ansible/playbooks/<playbook>.yml
+
+# OpenTofu (syntax/schema only — state lives on bastion, so run plan/apply there)
+tofu -chdir=infra/environments/cube-server validate
+tofu -chdir=infra/environments/vps-hetzner validate
+```
+
+## Change Workflow
+For multi-step architectural changes (e.g., migrations, networking redesigns), plan first in plain Markdown specs (e.g., `openspec/`) before editing production configs or playbooks.

@@ -1,5 +1,5 @@
 - name: Configure Termix
-  hosts: hetzner-remote
+  hosts: de-fsn1-remote
   tags:
     - termix-deploy
   tasks:

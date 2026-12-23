@@ -2,7 +2,7 @@ terraform {
   required_providers {
     incus = {
       source  = "lxc/incus"
-      version = "1.0.2"
+      version = "1.2.1"
     }
     github = {
       source  = "integrations/github"
@@ -18,7 +18,7 @@ provider "incus" {
 
   remote {
     name    = "cube"
-    address = "https://10.0.1.1:8443"
+    address = "https://192.168.8.10:8443"
   }
 }
 

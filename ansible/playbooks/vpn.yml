@@ -1,5 +1,5 @@
 - name: Configure VPN Servers
-  hosts: hetzner-vpn
+  hosts: de-fsn1-vpn
   tasks:
     # - name: Build dns_records for Headscale
     #   ansible.builtin.set_fact:

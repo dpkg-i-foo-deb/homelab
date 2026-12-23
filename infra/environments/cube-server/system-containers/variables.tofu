@@ -78,15 +78,6 @@ variable "torrent_net" {
   description = "Torrent network object"
 }
 
-variable "transit_net" {
-  type = object({
-    name   = string
-    type   = string
-    config = map(string)
-  })
-  description = "Transit network object"
-}
-
 variable "monitoring_net" {
   type = object({
     name   = string

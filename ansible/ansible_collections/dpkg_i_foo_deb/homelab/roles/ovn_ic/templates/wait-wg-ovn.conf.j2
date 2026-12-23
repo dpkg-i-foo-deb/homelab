@@ -1,0 +1,8 @@
+# Managed by Ansible (dpkg_i_foo_deb.homelab.ovn_ic).
+[Unit]
+After=network-online.target wg-quick@{{ ovn_underlay_interface }}.service ovn-central.service
+Wants=wg-quick@{{ ovn_underlay_interface }}.service
+
+[Service]
+Restart=on-failure
+RestartSec=5s

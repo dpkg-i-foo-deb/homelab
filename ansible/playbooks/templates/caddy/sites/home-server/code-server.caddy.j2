@@ -28,11 +28,11 @@
   }
 
   handle /oauth2/* {
-    reverse_proxy {{ hostvars['cube-code']['ansible_host'] }}:4181
+    reverse_proxy {{ hostvars['co-axm1-code']['ansible_host'] }}:4181
   }
 
   handle {
-    forward_auth {{ hostvars['cube-code']['ansible_host'] }}:4181 {
+    forward_auth {{ hostvars['co-axm1-code']['ansible_host'] }}:4181 {
       uri /oauth2/auth
       copy_headers Authorization
 
@@ -42,7 +42,7 @@
       }
     }
 
-    reverse_proxy http://{{ hostvars['cube-code']['ansible_host'] }}:8443 {
+    reverse_proxy http://{{ hostvars['co-axm1-code']['ansible_host'] }}:8443 {
       header_up Accept-Encoding identity
     }
   }

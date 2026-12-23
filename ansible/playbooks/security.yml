@@ -14,7 +14,7 @@
         podman_user: '{{ container_user }}'
 
 - name: Configure password manager
-  hosts: hetzner-security
+  hosts: de-fsn1-sec
   tags:
     - password-manager-deploy
   tasks:
@@ -46,7 +46,7 @@
               35656232303366366331
 
 - name: Configure OIDC Provider
-  hosts: hetzner-security
+  hosts: de-fsn1-sec
   tags:
     - oidc-deploy
   vars:

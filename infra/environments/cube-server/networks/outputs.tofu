@@ -29,12 +29,12 @@ output "torrent" {
 
 }
 
-output "transit" {
-  value       = incus_network.transit
-  description = "Network for transit services"
-}
-
 output "monitoring" {
   value       = incus_network.monitoring
   description = "Network for monitoring services"
+}
+
+output "ovn_uplink" {
+  value       = incus_network.ovn_uplink
+  description = "Dedicated parallel uplink bridge for OVN logical routers"
 }

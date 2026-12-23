@@ -1,0 +1,5 @@
+---
+wg_role: spoke
+ovn_az_name: co-axm1
+wg_address: 10.250.0.2/24
+wg_public_key: "41KT/hf1gXzp4zlU30aswC4ogvcGpDf2xRnAaoUdJ24="

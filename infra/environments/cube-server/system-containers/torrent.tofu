@@ -32,13 +32,11 @@ resource "incus_instance" "torrent" {
     name = "eth0"
     type = "nic"
     properties = {
-      "ipv4.address"            = "10.0.4.10"
-      "ipv6.address"            = "none"
       network                   = var.torrent_net.name
+      "ipv4.address"            = "10.0.4.10"
       "security.ipv4_filtering" = true
       "security.ipv6_filtering" = true
       "security.mac_filtering"  = true
-      "security.port_isolation" = true
     }
   }
 
