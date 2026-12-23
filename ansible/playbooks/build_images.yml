@@ -6,16 +6,6 @@
       containers.podman.podman_prune:
         image: true
 
-    - name: Login to homelab registry
-      ansible.builtin.import_role:
-        name: dpkg_i_foo_deb.homelab.podman
-        tasks_from: login
-      vars:
-        podman_login_registry: '{{ registry_host }}.{{ internet_host }}'
-        podman_login_user: '{{ homelab_registry_user }}'
-        podman_login_pass: '{{ homelab_registry_pass }}'
-        podman_user: '{{ container_user }}'
-
     - name: Build Caddy image
       become: true
       become_user: '{{ container_user }}'

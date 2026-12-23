@@ -14,16 +14,6 @@
     podman_auth_password: '{{ homelab_registry_pass }}'
     podman_auth_user: '{{ container_user }}'
 
-- name: Login to homelab registry
-  ansible.builtin.import_role:
-    name: dpkg_i_foo_deb.homelab.podman
-    tasks_from: login
-  vars:
-    podman_login_registry: '{{ registry_url }}'
-    podman_login_user: '{{ homelab_registry_user }}'
-    podman_login_pass: '{{ homelab_registry_pass }}'
-    podman_user: '{{ container_user }}'
-
 - name: Verify container baseline network hygiene
   ansible.builtin.import_tasks: verify.yml
   tags:

@@ -93,7 +93,7 @@ flowchart LR
 
 ## 2. Ingress & Split-Horizon DNS Flow
 
-External and home LAN traffic enters exclusively through chained native `incus_network_forward` resources (zero custom `nftables` rules). Blocky DNS uses literal-IP DoH upstreams and serves split-horizon answers for `co-axm1` services so LAN/VPN clients hit Caddy via `192.168.8.10` while internal OVN containers reach `10.0.5.10` directly (preserving `registry.baremetalcloud.org:5000` pulls).
+External and home LAN traffic enters exclusively through chained native `incus_network_forward` resources (zero custom `nftables` rules). Blocky DNS uses literal-IP DoH upstreams and serves split-horizon answers for `co-axm1` services so LAN/VPN clients hit Caddy via `192.168.8.10` while internal OVN containers reach `10.0.5.10` directly (serving `registry.baremetalcloud.org` over canonical HTTPS `:443`).
 
 ```mermaid
 flowchart LR

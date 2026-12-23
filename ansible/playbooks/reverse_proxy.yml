@@ -186,16 +186,6 @@
 - name: Configure reverse proxy on home server
   hosts: co-axm1-proxy
   tasks:
-    - name: Login to homelab registry
-      ansible.builtin.import_role:
-        name: dpkg_i_foo_deb.homelab.podman
-        tasks_from: login
-      vars:
-        podman_login_registry: '{{ registry_host }}.{{ internet_host }}'
-        podman_login_user: '{{ homelab_registry_user }}'
-        podman_login_pass: '{{ homelab_registry_pass }}'
-        podman_user: '{{ container_user }}'
-
     - name: Deploy Caddy on home server
       ansible.builtin.import_role:
         name: dpkg_i_foo_deb.homelab.quadlet_service
@@ -236,16 +226,6 @@
     - name: Wait a minute for home server reverse proxy to initialize
       ansible.builtin.pause:
         seconds: 60
-
-    - name: Login to homelab registry
-      ansible.builtin.import_role:
-        name: dpkg_i_foo_deb.homelab.podman
-        tasks_from: login
-      vars:
-        podman_login_registry: '{{ registry_host }}.{{ internet_host }}'
-        podman_login_user: '{{ homelab_registry_user }}'
-        podman_login_pass: '{{ homelab_registry_pass }}'
-        podman_user: '{{ container_user }}'
 
     - name: Deploy Caddy on public internet VPS
       ansible.builtin.import_role:
