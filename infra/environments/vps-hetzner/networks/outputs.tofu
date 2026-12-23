@@ -8,11 +8,6 @@ output "dmz" {
   description = "Network where public facing services are hosted"
 }
 
-output "transit" {
-  value = incus_network.transit
-  description = "Network for transit services"
-}
-
 output "management" {
   value = incus_network.management
   description = "Network to manage all services"

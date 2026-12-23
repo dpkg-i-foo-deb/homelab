@@ -35,15 +35,6 @@ remote_access_servers:
       ansible_host: 10.0.251.10
       container_user: 'bmc'
 
-vpn_gateways:
-  hosts:
-    de-fsn1-vpn-gw:
-      ansible_host: 10.0.252.20
-      container_user: 'bmc'
-    co-axm1-vpn-gw:
-      ansible_host: 10.0.6.20
-      container_user: 'bmc'
-
 vpn_servers:
   hosts:
     de-fsn1-vpn:
@@ -122,7 +113,6 @@ site_co_axm1:
   hosts:
     co-axm1-hv-01:
     co-axm1-bastion:
-    co-axm1-vpn-gw:
     co-axm1-reg:
     co-axm1-code:
     co-axm1-dns-home:
@@ -137,7 +127,6 @@ site_de_fsn1:
   hosts:
     de-fsn1-hv-01:
     de-fsn1-remote:
-    de-fsn1-vpn-gw:
     de-fsn1-vpn:
     de-fsn1-sec:
     de-fsn1-proxy:

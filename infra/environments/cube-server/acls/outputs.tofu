@@ -13,11 +13,6 @@ output "reverse_proxy" {
   description = "ACL for reverse proxies"
 }
 
-output "vpn_gateway" {
-  value       = incus_network_acl.vpn_gateway.name
-  description = "ACL for VPN Gateways"
-}
-
 output "web_client" {
   value       = incus_network_acl.web_client.name
   description = "ACL for web clients"

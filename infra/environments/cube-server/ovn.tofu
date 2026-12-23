@@ -213,29 +213,6 @@ resource "incus_network_forward" "ovn_uplink_dns_home" {
   depends_on = [incus_network_forward.dns_home]
 }
 
-resource "incus_network_forward" "dns_homelab_legacy" {
-  network        = module.networks.dns.name
-  listen_address = "10.240.0.241"
-  description    = "Temporary coexistence DNS forward for unmigrated legacy bridges (10.0.2.5:53)"
-
-  ports = [
-    {
-      description    = "DNS TCP"
-      protocol       = "tcp"
-      listen_port    = "53"
-      target_address = "10.0.2.5"
-      target_port    = "53"
-    },
-    {
-      description    = "DNS UDP"
-      protocol       = "udp"
-      listen_port    = "53"
-      target_address = "10.0.2.5"
-      target_port    = "53"
-    },
-  ]
-}
-
 resource "incus_network_peer" "trusted_remote" {
   name               = "ovn-ic-peer"
   network            = module.networks.trusted.name
