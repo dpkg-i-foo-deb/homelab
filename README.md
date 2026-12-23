@@ -36,7 +36,7 @@ flowchart LR
     co_mgmt["management (10.0.1.0/24)"]
     co_dns["dns (10.0.2.0/24)"]
     co_torrent["torrent (10.0.4.0/24)"]
-    co_rp["reverse_proxy (10.0.5.0/24)"]
+    co_rp["dmz (10.0.5.0/24)"]
     co_mon["monitoring (10.0.7.0/24)"]
     co_untrusted["untrusted (10.0.8.0/24)"]
     co_smoke["ovn-smoke (10.242.1.0/24 · test)"]
@@ -55,9 +55,9 @@ flowchart LR
 
   co_trusted <-->|"ovn-ic: trusted"| de_trusted
   co_mgmt <-->|"ovn-ic: management"| de_mgmt
+  co_rp <-->|"ovn-ic: dmz"| de_dmz
   co_smoke <-->|"ovn-ic: ovn-smoke"| de_smoke
 
-  co_rp <-->|"ovn-ic-peer: edge-proxy"| de_dmz
   co_dns <-->|"ovn-ic-peer: dns-mgmt"| de_mgmt
   co_mon <-->|"ovn-ic-peer: monitoring-mgmt"| de_mgmt
   co_torrent <-->|"ovn-ic-peer: torrent-mgmt"| de_mgmt
@@ -105,7 +105,7 @@ flowchart LR
   subgraph CO_ING["co-axm1 Ingress & DNS"]
     co_fwd["ovn-uplink forward (192.168.8.10)"]
     co_dns_fwd["dns forward (10.240.0.240:53)"]
-    co_rp_fwd["reverse_proxy forward (10.240.0.242:80/443)"]
+    co_rp_fwd["dmz forward (10.240.0.242:80/443)"]
     dns_home["dns-home (10.0.2.2 · Blocky)"]
     dns_vpn["dns-vpn (10.0.2.4 · Blocky)"]
     dns_lab["dns-lab (10.0.2.5 · Blocky)"]
@@ -135,7 +135,7 @@ flowchart LR
   dns_lab -.->|"local hosts -> 10.0.5.10"| co_caddy
 
   inet -->|"TCP/UDP 80 & 443"| de_fwd --> de_dmz_fwd --> de_caddy
-  de_caddy -.->|"cross-site edge-proxy"| co_caddy
+  de_caddy -.->|"cross-site ovn-ic: dmz"| co_caddy
 ```
 
 ---
@@ -162,7 +162,7 @@ flowchart TB
       dv["co-axm1-dns-vpn (10.0.2.4) · Blocky"]
       dl["co-axm1-dns-lab (10.0.2.5) · Blocky"]
     end
-    subgraph CO_OTHER["reverse_proxy · monitoring · torrent"]
+    subgraph CO_OTHER["dmz · monitoring · torrent"]
       cp["co-axm1-proxy (10.0.5.10) · Caddy · Promtail"]
       cm["co-axm1-mon (10.0.7.10) · Gatus · Prometheus · Loki · Grafana"]
       ct["torrent (10.0.4.10) · qBittorrent (playbook-only)"]
@@ -226,13 +226,13 @@ flowchart LR
 | `co-axm1` | `management` | OVN | `10.0.1.1/24` | `1360` | Peered with `de-fsn1` `management` via `ovn-ic` |
 | `co-axm1` | `dns` | OVN | `10.0.2.1/24` | `1360` | Peered with `de-fsn1` `management` via `dns-mgmt` |
 | `co-axm1` | `torrent` | OVN | `10.0.4.1/24` | `1360` | Peered with `de-fsn1` `management` via `torrent-mgmt` |
-| `co-axm1` | `reverse_proxy` | OVN | `10.0.5.1/24` | `1360` | Peered with `de-fsn1` `dmz` via `edge-proxy` |
+| `co-axm1` | `dmz` | OVN | `10.0.5.1/24` | `1360` | Peered with `de-fsn1` `dmz` via `ovn-ic` |
 | `co-axm1` | `monitoring` | OVN | `10.0.7.1/24` | `1360` | Peered with `de-fsn1` `management` via `monitoring-mgmt` |
 | `co-axm1` | `untrusted` | OVN | `10.0.8.1/24` | `1360` | Peered with `de-fsn1` `management` via `untrusted-mgmt` |
 | `co-axm1` | `ovn-smoke` | OVN | `10.242.1.1/24` | `1360` | Temporary cross-site smoke test network |
 | `de-fsn1` | `ovn-uplink` | Bridge | `10.241.0.1/24` | `1500` | OVN external range `10.241.0.10-10.241.0.250` |
 | `de-fsn1` | `management` | OVN | `10.0.251.1/24` | `1360` | Peered with `co-axm1` `management` + remote `*-mgmt` |
-| `de-fsn1` | `dmz` | OVN | `10.0.253.1/24` | `1360` | Peered with `co-axm1` `reverse_proxy` via `edge-proxy` |
+| `de-fsn1` | `dmz` | OVN | `10.0.253.1/24` | `1360` | Peered with `co-axm1` `dmz` via `ovn-ic` |
 | `de-fsn1` | `trusted` | OVN | `10.0.254.1/24` | `1360` | Peered with `co-axm1` `trusted` via `ovn-ic` |
 | `de-fsn1` | `ovn-smoke` | OVN | `10.242.2.1/24` | `1360` | Temporary cross-site smoke test network |
 
@@ -249,7 +249,7 @@ flowchart LR
 | `co-axm1` | `co-axm1-dns-vpn` | `dns` | `10.0.2.4` | Blocky DNS (VPN → `192.168.8.10`) |
 | `co-axm1` | `co-axm1-dns-lab` | `dns` | `10.0.2.5` | Blocky DNS (OVN → `10.0.5.10`) |
 | `co-axm1` | `torrent` *(not in `hosts.yaml`)* | `torrent` | `10.0.4.10` | qBittorrent (`ansible/playbooks/torrent.yml`) |
-| `co-axm1` | `co-axm1-proxy` | `reverse_proxy` | `10.0.5.10` | Caddy (`home-server`), Promtail |
+| `co-axm1` | `co-axm1-proxy` | `dmz` | `10.0.5.10` | Caddy (`home-server`), Promtail |
 | `co-axm1` | `co-axm1-mon` | `monitoring` | `10.0.7.10` | Gatus, Prometheus, Loki, Grafana |
 | `de-fsn1` | `de-fsn1-remote` | `management` | `10.0.251.10` | Termix |
 | `de-fsn1` | `de-fsn1-mon` | `management` | `10.0.251.11` | Gatus |
@@ -264,7 +264,7 @@ flowchart LR
 | Site | Outer Forward (`ovn-uplink`) | Ports (TCP + UDP) | Inner OVN Forward | Target Container |
 | --- | --- | --- | --- | --- |
 | `co-axm1` | `192.168.8.10` | `53` | `10.240.0.240` (`dns`) | `10.0.2.2:53` (`dns-home`) |
-| `co-axm1` | `192.168.8.10` | `80`, `443` | `10.240.0.242` (`reverse_proxy`) | `10.0.5.10:80/443` (`co-axm1-proxy`) |
+| `co-axm1` | `192.168.8.10` | `80`, `443` | `10.240.0.242` (`dmz`) | `10.0.5.10:80/443` (`co-axm1-proxy`) |
 | `de-fsn1` | `46.224.174.85` | `80`, `443` | `10.241.0.240` (`dmz`) | `10.0.253.10:80/443` (`de-fsn1-proxy`) |
 
 ---

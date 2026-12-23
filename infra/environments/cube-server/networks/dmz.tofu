@@ -1,5 +1,5 @@
-resource "incus_network" "reverse_proxy" {
-  name = "reverse_proxy"
+resource "incus_network" "dmz" {
+  name = "dmz"
   type = "ovn"
 
   config = {

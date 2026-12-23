@@ -44,13 +44,13 @@ variable "untrusted_net" {
   description = "Untrusted network object"
 }
 
-variable "reverse_proxy_net" {
+variable "dmz_net" {
   type = object({
     name   = string
     type   = string
     config = map(string)
   })
-  description = "Reverse Proxy network object"
+  description = "DMZ network object"
 }
 
 # Storage pools available for system containers

@@ -8,9 +8,9 @@ output "management" {
   description = "Bastion and other services network"
 }
 
-output "reverse_proxy" {
-  value       = incus_network.reverse_proxy
-  description = "Network for reverse proxy services"
+output "dmz" {
+  value       = incus_network.dmz
+  description = "DMZ network for edge reverse proxy services"
 }
 
 output "trusted" {

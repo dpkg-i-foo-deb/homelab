@@ -10,14 +10,14 @@
 
 ## 1. Update OpenTofu Configs (Repo Changes)
 
-- [ ] 1.1 Replace `infra/environments/cube-server/networks/reverse-proxy.tofu` with `infra/environments/cube-server/networks/dmz.tofu` (`resource "incus_network" "dmz"`, `name = "dmz"`, identical `10.0.5.1/24` / `bridge.mtu = "1360"` / `ipv4.nat = true` / `ipv6.address = "none"` / `dns.nameservers = "10.0.2.5"` config).
-- [ ] 1.2 Update `infra/environments/cube-server/networks/outputs.tofu` (`output "dmz"`), `infra/environments/cube-server/system-containers.tofu` (`dmz_net = module.networks.dmz`), `infra/environments/cube-server/system-containers/variables.tofu` (`variable "dmz_net"`), and `infra/environments/cube-server/system-containers/reverse-proxy.tofu` (`network = var.dmz_net.name`).
-- [ ] 1.3 Update `infra/environments/cube-server/ovn.tofu`:
+- [x] 1.1 Replace `infra/environments/cube-server/networks/reverse-proxy.tofu` with `infra/environments/cube-server/networks/dmz.tofu` (`resource "incus_network" "dmz"`, `name = "dmz"`, identical `10.0.5.1/24` / `bridge.mtu = "1360"` / `ipv4.nat = true` / `ipv6.address = "none"` / `dns.nameservers = "10.0.2.5"` config).
+- [x] 1.2 Update `infra/environments/cube-server/networks/outputs.tofu` (`output "dmz"`), `infra/environments/cube-server/system-containers.tofu` (`dmz_net = module.networks.dmz`), `infra/environments/cube-server/system-containers/variables.tofu` (`variable "dmz_net"`), `infra/environments/cube-server/system-containers/reverse-proxy.tofu` (`network = var.dmz_net.name`), `infra/environments/cube-server/virtual-machines.tofu`, and `infra/environments/cube-server/virtual-machines/variables.tofu`.
+- [x] 1.3 Update `infra/environments/cube-server/ovn.tofu`:
   - Replace the 8 local peering resources between `management`/`monitoring`/`dns`/`trusted` and `reverse_proxy` (`reverse-proxy-peer`) with `dmz` (`dmz-peer`).
   - Rename `incus_network_forward.reverse_proxy_lan` → `incus_network_forward.dmz_lan` targeting `module.networks.dmz.name` (same `10.240.0.242` and 4 ports), and update `incus_network_forward.ovn_uplink_dns_home`'s `depends_on` to reference `incus_network_forward.dmz_lan`.
   - Replace `incus_network_peer.reverse_proxy_edge_remote` (`edge-proxy` on `ovn_ic_peer`) with `incus_network_peer.dmz_remote` (`name = "ovn-ic-peer"`, `network = module.networks.dmz.name`, `target_integration = incus_network_integration.ovn_ic.name`).
   - Keep `incus_network_integration.ovn_ic_peer` and its `*-mgmt` peers untouched.
-- [ ] 1.4 Update `infra/environments/vps-hetzner/ovn.tofu`: replace `incus_network_peer.dmz_edge_remote` (`edge-proxy` on `ovn_ic_peer`) with `incus_network_peer.dmz_remote` (`name = "ovn-ic-peer"`, `network = module.networks.dmz.name`, `target_integration = incus_network_integration.ovn_ic.name`). Keep `ovn_ic_peer` and its `*-mgmt` peers untouched.
+- [x] 1.4 Update `infra/environments/vps-hetzner/ovn.tofu`: replace `incus_network_peer.dmz_edge_remote` (`edge-proxy` on `ovn_ic_peer`) with `incus_network_peer.dmz_remote` (`name = "ovn-ic-peer"`, `network = module.networks.dmz.name`, `target_integration = incus_network_integration.ovn_ic.name`). Keep `ovn_ic_peer` and its `*-mgmt` peers untouched.
 - [ ] 1.5 Validate OpenTofu syntax on both environments (`tofu -chdir=infra/environments/cube-server validate` and `tofu -chdir=infra/environments/vps-hetzner validate`).
 
 ## 2. Planned Cutover & OpenTofu Reconciliation (`co-axm1-hv-01`, `de-fsn1-hv-01`, `co-axm1-bastion`)
@@ -41,5 +41,5 @@
 
 ## 4. Living Documentation & Archive
 
-- [ ] 4.1 Update `README.md` Mermaid diagrams (1, 2, 3) and reference tables (Networks, Containers, Forwards) replacing `co-axm1` `reverse_proxy` / `edge-proxy` with `dmz` / `ovn-ic: dmz`.
+- [x] 4.1 Update `README.md` Mermaid diagrams (1, 2, 3) and reference tables (Networks, Containers, Forwards) replacing `co-axm1` `reverse_proxy` / `edge-proxy` with `dmz` / `ovn-ic: dmz`.
 - [ ] 4.2 Sync `co-axm1-dmz-network` and updated `co-axm1-lan-ingress` into `openspec/specs/`, archive `rename-co-axm1-reverse-proxy-to-dmz`, and update `openspec/ROADMAP.md` (note `ovn-ic-peer` remains active for `*-mgmt` peers).

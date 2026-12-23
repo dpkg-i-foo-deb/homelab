@@ -39,40 +39,40 @@ resource "incus_network_peer" "management_remote" {
   description        = "Remote OVN-IC peering for management across co-axm1 and de-fsn1"
 }
 
-resource "incus_network_peer" "reverse_proxy_to_management" {
+resource "incus_network_peer" "dmz_to_management" {
   name           = "management-peer"
-  network        = module.networks.reverse_proxy.name
+  network        = module.networks.dmz.name
   type           = "local"
   target_network = module.networks.management.name
   target_project = "default"
-  description    = "Local peering from reverse_proxy to management (Woodpecker)"
+  description    = "Local peering from dmz to management (Woodpecker)"
 }
 
-resource "incus_network_peer" "management_to_reverse_proxy" {
-  name           = "reverse-proxy-peer"
+resource "incus_network_peer" "management_to_dmz" {
+  name           = "dmz-peer"
   network        = module.networks.management.name
   type           = "local"
-  target_network = module.networks.reverse_proxy.name
+  target_network = module.networks.dmz.name
   target_project = "default"
-  description    = "Local peering from management to reverse_proxy"
+  description    = "Local peering from management to dmz"
 }
 
-resource "incus_network_peer" "monitoring_to_reverse_proxy" {
-  name           = "reverse-proxy-peer"
+resource "incus_network_peer" "monitoring_to_dmz" {
+  name           = "dmz-peer"
   network        = module.networks.monitoring.name
   type           = "local"
-  target_network = module.networks.reverse_proxy.name
+  target_network = module.networks.dmz.name
   target_project = "default"
-  description    = "Local peering from monitoring to reverse_proxy (Grafana/Loki)"
+  description    = "Local peering from monitoring to dmz (Grafana/Loki)"
 }
 
-resource "incus_network_peer" "reverse_proxy_to_monitoring" {
+resource "incus_network_peer" "dmz_to_monitoring" {
   name           = "monitoring-peer"
-  network        = module.networks.reverse_proxy.name
+  network        = module.networks.dmz.name
   type           = "local"
   target_network = module.networks.monitoring.name
   target_project = "default"
-  description    = "Local peering from reverse_proxy to monitoring (Grafana/Loki)"
+  description    = "Local peering from dmz to monitoring (Grafana/Loki)"
 }
 
 resource "incus_network_peer" "monitoring_to_management" {
@@ -111,22 +111,22 @@ resource "incus_network_peer" "management_to_dns" {
   description    = "Local peering from management to dns (10.0.2.5)"
 }
 
-resource "incus_network_peer" "dns_to_reverse_proxy" {
-  name           = "reverse-proxy-peer"
+resource "incus_network_peer" "dns_to_dmz" {
+  name           = "dmz-peer"
   network        = module.networks.dns.name
   type           = "local"
-  target_network = module.networks.reverse_proxy.name
+  target_network = module.networks.dmz.name
   target_project = "default"
-  description    = "Local peering from dns to reverse_proxy"
+  description    = "Local peering from dns to dmz"
 }
 
-resource "incus_network_peer" "reverse_proxy_to_dns" {
+resource "incus_network_peer" "dmz_to_dns" {
   name           = "dns-peer"
-  network        = module.networks.reverse_proxy.name
+  network        = module.networks.dmz.name
   type           = "local"
   target_network = module.networks.dns.name
   target_project = "default"
-  description    = "Local peering from reverse_proxy to dns (10.0.2.5)"
+  description    = "Local peering from dmz to dns (10.0.2.5)"
 }
 
 resource "incus_network_peer" "dns_to_monitoring" {
@@ -188,8 +188,8 @@ resource "incus_network_forward" "dns_home" {
   ]
 }
 
-resource "incus_network_forward" "reverse_proxy_lan" {
-  network        = module.networks.reverse_proxy.name
+resource "incus_network_forward" "dmz_lan" {
+  network        = module.networks.dmz.name
   listen_address = "10.240.0.242"
   description    = "Home LAN HTTP/HTTPS forward to reverse-proxy (10.0.5.10:80/443)"
 
@@ -277,7 +277,7 @@ resource "incus_network_forward" "ovn_uplink_dns_home" {
 
   depends_on = [
     incus_network_forward.dns_home,
-    incus_network_forward.reverse_proxy_lan,
+    incus_network_forward.dmz_lan,
   ]
 }
 
@@ -289,22 +289,22 @@ resource "incus_network_peer" "trusted_remote" {
   description        = "Remote OVN-IC peering for trusted across co-axm1 and de-fsn1"
 }
 
-resource "incus_network_peer" "trusted_to_reverse_proxy" {
-  name           = "reverse-proxy-peer"
+resource "incus_network_peer" "trusted_to_dmz" {
+  name           = "dmz-peer"
   network        = module.networks.trusted.name
   type           = "local"
-  target_network = module.networks.reverse_proxy.name
+  target_network = module.networks.dmz.name
   target_project = "default"
-  description    = "Local peering from trusted to reverse_proxy"
+  description    = "Local peering from trusted to dmz"
 }
 
-resource "incus_network_peer" "reverse_proxy_to_trusted" {
+resource "incus_network_peer" "dmz_to_trusted" {
   name           = "trusted-peer"
-  network        = module.networks.reverse_proxy.name
+  network        = module.networks.dmz.name
   type           = "local"
   target_network = module.networks.trusted.name
   target_project = "default"
-  description    = "Local peering from reverse_proxy to trusted (Code/Media/Registry)"
+  description    = "Local peering from dmz to trusted (Code/Media/Registry)"
 }
 
 resource "incus_network_peer" "trusted_to_dns" {
@@ -409,12 +409,12 @@ resource "incus_network_integration" "ovn_ic_peer" {
   }
 }
 
-resource "incus_network_peer" "reverse_proxy_edge_remote" {
-  name               = "edge-proxy"
-  network            = module.networks.reverse_proxy.name
+resource "incus_network_peer" "dmz_remote" {
+  name               = "ovn-ic-peer"
+  network            = module.networks.dmz.name
   type               = "remote"
-  target_integration = incus_network_integration.ovn_ic_peer.name
-  description        = "Remote OVN-IC peering between co-axm1 reverse_proxy and de-fsn1 dmz (also provides return routes to remote management/trusted)"
+  target_integration = incus_network_integration.ovn_ic.name
+  description        = "Remote OVN-IC peering for dmz across co-axm1 and de-fsn1"
 }
 
 resource "incus_network_peer" "untrusted_to_management" {
