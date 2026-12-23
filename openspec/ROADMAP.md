@@ -44,6 +44,7 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
 ## Ansible, Automation & Cleanup
 
 - [ ] **Epic unified `ansible/playbooks/site.yml` playbook** — consolidate all role-based playbooks (including `wireguard_underlay.yml`, `ovn_ic.yml`, `base.yml`, `hypervisor.yml`, and all service playbooks) into a cohesive, idempotent, end-to-end `site.yml`. *(Origin: `network-cleanup-and-nm-hardening`)*
+- [ ] **Deploy a bastion host on `de-fsn1` (`vps-hetzner`)** — stand up a second bastion container on Hetzner `management` so OpenTofu/Ansible maintenance on `co-axm1-bastion` (or a `co-axm1` outage) never blocks remote operations.
 - [ ] **Silence Ansible interpreter/deprecation warnings fleet-wide** — pin `interpreter_python` across inventory/`ansible.cfg` and eliminate recurring `discovered_interpreter_python` and callback deprecation warnings (e.g., `oneline` in ansible-core 2.23). *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Remove disposable `ovn-test` containers** — delete `ovn-test-co` (`co-axm1-hv-01`) and `ovn-test-de` (`de-fsn1-hv-01`), plus `ovn-smoke` if no longer needed for smoke testing. *(Origin: `linux-bridge-2-ovn`)*
 
