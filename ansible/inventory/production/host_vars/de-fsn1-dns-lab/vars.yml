@@ -1,0 +1,9 @@
+---
+blocky_reverse_proxy_target: "{{ hostvars['de-fsn1-proxy']['ansible_host'] }}"
+blocky_custom_dns:
+  "{{ auth_host }}.{{ internet_host }}": "{{ blocky_reverse_proxy_target }}"
+  "{{ remote_ssh_host }}.{{ internet_host }}": "{{ blocky_reverse_proxy_target }}"
+  "{{ password_mgr_host }}.{{ internet_host }}": "{{ blocky_reverse_proxy_target }}"
+  "{{ notes_host }}.{{ internet_host }}": "{{ blocky_reverse_proxy_target }}"
+  "{{ vpn_host }}.{{ internet_host }}": "{{ blocky_reverse_proxy_target }}"
+  "{{ registry_host }}.{{ internet_host }}": "{{ blocky_reverse_proxy_target }}"

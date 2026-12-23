@@ -183,7 +183,7 @@ flowchart TB
       km["de-fsn1-km (10.0.254.11) · TriliumNext · oauth2-proxy"]
       vpn["de-fsn1-vpn (10.0.254.12) · Headscale"]
       dreg["de-fsn1-reg (10.0.254.13) · Zot Registry (HA Sync)"]
-      ddns["dns-hetzner (10.0.254.5) · OpenTofu only"]
+      ddns["de-fsn1-dns-lab (10.0.254.5) · Blocky DNS (OVN → 10.0.253.10)"]
     end
   end
 ```
@@ -255,7 +255,7 @@ flowchart LR
 | `de-fsn1` | `de-fsn1-remote` | `management` | `10.0.251.10` | Termix |
 | `de-fsn1` | `de-fsn1-mon` | `management` | `10.0.251.11` | Gatus |
 | `de-fsn1` | `de-fsn1-proxy` | `dmz` | `10.0.253.10` | Caddy (`vps`), Promtail |
-| `de-fsn1` | `dns-hetzner` *(OpenTofu only)* | `trusted` | `10.0.254.5` | Pending Ansible/Blocky enrollment |
+| `de-fsn1` | `de-fsn1-dns-lab` *(Incus: `dns-hetzner`)* | `trusted` | `10.0.254.5` | Blocky DNS (OVN → `10.0.253.10`, enforced on `dmz`/`management`/`trusted`) |
 | `de-fsn1` | `de-fsn1-sec` | `trusted` | `10.0.254.10` | Vaultwarden, Keycloak, PostgreSQL |
 | `de-fsn1` | `de-fsn1-km` | `trusted` | `10.0.254.11` | TriliumNext, `oauth2-proxy` |
 | `de-fsn1` | `de-fsn1-vpn` | `trusted` | `10.0.254.12` | Headscale |

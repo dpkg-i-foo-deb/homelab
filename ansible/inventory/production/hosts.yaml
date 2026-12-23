@@ -67,6 +67,9 @@ dns_servers:
     co-axm1-dns-lab:
       ansible_host: 10.0.2.5
       container_user: bmc
+    de-fsn1-dns-lab:
+      ansible_host: 10.0.254.5
+      container_user: bmc
 
 automation_servers:
   hosts:
@@ -132,6 +135,7 @@ site_de_fsn1:
     de-fsn1-remote:
     de-fsn1-vpn:
     de-fsn1-reg:
+    de-fsn1-dns-lab:
     de-fsn1-sec:
     de-fsn1-proxy:
     de-fsn1-km:

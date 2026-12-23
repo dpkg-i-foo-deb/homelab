@@ -11,11 +11,17 @@ bootstrapDns:
 customDNS:
   filterUnmappedTypes: false
   mapping:
+{% if blocky_custom_dns is defined %}
+{% for domain, target in blocky_custom_dns.items() %}
+    {{ domain }}: {{ target }}
+{% endfor %}
+{% else %}
     {{ registry_host }}.{{ internet_host }}: {{ blocky_reverse_proxy_target }}
     {{ code_personal_host }}.{{ internet_host }}: {{ blocky_reverse_proxy_target }}
     {{ music_host }}.{{ internet_host }}: {{ blocky_reverse_proxy_target }}
     {{ photos_host }}.{{ internet_host }}: {{ blocky_reverse_proxy_target }}
     {{ metrics_host }}.{{ internet_host }}: {{ blocky_reverse_proxy_target }}
+{% endif %}
 
 
 blocking:
