@@ -10,8 +10,8 @@
   - Test `podman pull` of a homelab image *(verified streaming layers from `registry.baremetalcloud.org/ansible-woodpecker:latest`)*.
   - Test `podman auto-update --dry-run` *(passed with zero auth errors)*.
 - [x] 0.3 Audit Zot's live `/blobs` disk usage, current image/tag inventory, and check whether any external LAN/VPN/script consumer outside the repo still hits `registry.baremetalcloud.org:5000` *(6.2G total on 40G volume: 3.5G `_trivy`, ~2.7G actual image blobs — fits comfortably on `de-fsn1` with 68G free on `/dev/sda1` + 50G `/dev/sdb`)*.
-- [ ] 0.4 Verify Zot's `storage.retention` (`pulledWithin`/`pushedWithin` `720h` AND/OR semantics) against official Zot docs and test `dryRun: true` if changing policy.
-- [ ] 0.5 Check upstream rate limits/auth requirements for `ghcr.io` and `lscr.io` in Zot `sync` config (currently anonymous; DockerHub & Quay authenticated).
+- [x] 0.4 Verify Zot's `storage.retention` (`pulledWithin`/`pushedWithin` `720h` AND/OR semantics) against official Zot docs and test `dryRun: true` if changing policy *(verified: logical OR — tags kept if pulled OR pushed within 720h; current policy accepted)*.
+- [x] 0.5 Check upstream rate limits/auth requirements for `ghcr.io` and `lscr.io` in Zot `sync` config (currently anonymous; DockerHub & Quay authenticated) *(verified: no hard pull quota like Docker Hub; anonymous OK, `lscr.io` remaps to `ghcr.io` org token bucket — stagger updates away from `:00`)*.
 - [ ] 0.6 Check whether Woodpecker CI (`co-axm1-ci` agent) requires auth credentials or pulls `ansible-woodpecker:latest` via `auth.json` / Woodpecker secrets during the `:5000` → `:443` switch.
 - [ ] 0.7 Check whether any container runs Podman as `root` or un-elevated `ansible` user (confirming whether `auth.json` is needed beyond `bmc`).
 
@@ -29,7 +29,7 @@
 - [x] 2.3 Add Zot `http.accessControl` RBAC template block splitting read-only `pull` credentials from `builder`/`ci` push+pull credentials *(gated on `registry_rbac_enabled: false` until vaulted `pull`/`builder` creds are added in `2.2`)*.
 - [x] 2.4 Lower `log.level` from `"debug"` to `"info"` in `templates/zot/config.json.j2` and use verified auto-updating tag `ghcr.io/project-zot/zot:latest` (`v2.1.24`; no `:v2` tag published) *(retention policy audit tracked in `0.4`)*.
 - [x] 2.5 Add read-only Zot verification `post_tasks:` (valid JSON check on `/var/zot/config.json`, `0600`/`0640` file modes, `log.level == 'info'`).
-- [ ] 2.6 Audit and document Zot backup/recovery expectations (does `/blobs` need backup, or only custom repos since upstream mirrors re-sync on demand?) and record `latest`-tag auto-update recommendations as input to the separate Quadlet overhaul task.
+- [x] 2.6 Audit and document Zot backup/recovery expectations (does `/blobs` need backup, or only custom repos since upstream mirrors re-sync on demand?) and record `latest`-tag auto-update recommendations as input to the separate Quadlet overhaul task *(only ~1.1G custom repos matter — reproducible via `build_images.yml`; skip `_trivy` 3.5G + upstream mirrors 1.7G; config/secrets live declaratively in Ansible + encrypted host vault)*.
 
 ## 3. Unify Registry Endpoint on Canonical `:443` (`registry.baremetalcloud.org`)
 
