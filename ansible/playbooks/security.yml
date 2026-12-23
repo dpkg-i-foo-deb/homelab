@@ -106,16 +106,31 @@
             # KC_BOOTSTRAP_ADMIN_USERNAME
             # KC_BOOTSTRAP_ADMIN_PASSWORD
 
-    - name: Wait for Keycloak OIDC endpoint to become ready
+    - name: Wait for Keycloak OIDC endpoint locally on {{ inventory_hostname }}
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:8081/realms/master/.well-known/openid-configuration'
+        method: GET
+        status_code: 200
+        timeout: 10
+        return_content: false
+      register: keycloak_ready_local
+      until: keycloak_ready_local.status == 200
+      retries: 60
+      delay: 5
+      changed_when: false
+      check_mode: false
+
+    - name: Verify Keycloak OIDC endpoint is reachable externally from control node
+      delegate_to: localhost
       ansible.builtin.uri:
         url: 'https://{{ auth_host }}.{{ internet_host }}/realms/master/.well-known/openid-configuration'
         method: GET
         status_code: 200
         timeout: 10
         return_content: false
-      register: keycloak_ready
-      until: keycloak_ready.status == 200
-      retries: 60
+      register: keycloak_ready_external
+      until: keycloak_ready_external.status == 200
+      retries: 12
       delay: 5
       changed_when: false
       check_mode: false
@@ -123,7 +138,7 @@
     - name: Ensure homelab Keycloak realm is configured
       middleware_automation.keycloak.keycloak_realm:
         auth_client_id: admin-cli
-        auth_keycloak_url: 'https://{{ auth_host }}.{{ internet_host }}'
+        auth_keycloak_url: 'http://127.0.0.1:8081'
         auth_realm: master
         auth_username: '{{ security_keycloak_admin_user }}'
         auth_password: '{{ security_keycloak_admin_password }}'
@@ -151,7 +166,7 @@
     - name: Ensure Notes taking service is registered as a client
       middleware_automation.keycloak.keycloak_client:
         auth_client_id: admin-cli
-        auth_keycloak_url: 'https://{{ auth_host }}.{{ internet_host }}'
+        auth_keycloak_url: 'http://127.0.0.1:8081'
         auth_realm: master
         auth_username: '{{ security_keycloak_admin_user }}'
         auth_password: '{{ security_keycloak_admin_password }}'
@@ -194,7 +209,7 @@
     - name: Ensure Photos service is registered as a client
       middleware_automation.keycloak.keycloak_client:
         auth_client_id: admin-cli
-        auth_keycloak_url: 'https://{{ auth_host }}.{{ internet_host }}'
+        auth_keycloak_url: 'http://127.0.0.1:8081'
         auth_realm: master
         auth_username: '{{ security_keycloak_admin_user }}'
         auth_password: '{{ security_keycloak_admin_password }}'
@@ -240,7 +255,7 @@
     - name: Ensure Metrics service is registered as a client
       middleware_automation.keycloak.keycloak_client:
         auth_client_id: admin-cli
-        auth_keycloak_url: 'https://{{ auth_host }}.{{ internet_host }}'
+        auth_keycloak_url: 'http://127.0.0.1:8081'
         auth_realm: master
         auth_username: '{{ security_keycloak_admin_user }}'
         auth_password: '{{ security_keycloak_admin_password }}'
@@ -286,7 +301,7 @@
     - name: Ensure Remote-SSH service is registered as a client
       middleware_automation.keycloak.keycloak_client:
         auth_client_id: admin-cli
-        auth_keycloak_url: 'https://{{ auth_host }}.{{ internet_host }}'
+        auth_keycloak_url: 'http://127.0.0.1:8081'
         auth_realm: master
         auth_username: '{{ security_keycloak_admin_user }}'
         auth_password: '{{ security_keycloak_admin_password }}'
@@ -332,7 +347,7 @@
     - name: Ensure Zot Registry service is registered as a client
       middleware_automation.keycloak.keycloak_client:
         auth_client_id: admin-cli
-        auth_keycloak_url: 'https://{{ auth_host }}.{{ internet_host }}'
+        auth_keycloak_url: 'http://127.0.0.1:8081'
         auth_realm: master
         auth_username: '{{ security_keycloak_admin_user }}'
         auth_password: '{{ security_keycloak_admin_password }}'
