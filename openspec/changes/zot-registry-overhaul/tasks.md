@@ -9,7 +9,7 @@
   - Test `podman login --get-login registry.baremetalcloud.org` *(returned `bmc` on `dns-homelab`)*.
   - Test `podman pull` of a homelab image *(verified streaming layers from `registry.baremetalcloud.org/ansible-woodpecker:latest`)*.
   - Test `podman auto-update --dry-run` *(passed with zero auth errors)*.
-- [ ] 0.3 Audit Zot's live `/blobs` disk usage, current image/tag inventory, and check whether any external LAN/VPN/script consumer outside the repo still hits `registry.baremetalcloud.org:5000`.
+- [x] 0.3 Audit Zot's live `/blobs` disk usage, current image/tag inventory, and check whether any external LAN/VPN/script consumer outside the repo still hits `registry.baremetalcloud.org:5000` *(6.2G total on 40G volume: 3.5G `_trivy`, ~2.7G actual image blobs — fits comfortably on `de-fsn1` with 68G free on `/dev/sda1` + 50G `/dev/sdb`)*.
 - [ ] 0.4 Verify Zot's `storage.retention` (`pulledWithin`/`pushedWithin` `720h` AND/OR semantics) against official Zot docs and test `dryRun: true` if changing policy.
 - [ ] 0.5 Check upstream rate limits/auth requirements for `ghcr.io` and `lscr.io` in Zot `sync` config (currently anonymous; DockerHub & Quay authenticated).
 - [ ] 0.6 Check whether Woodpecker CI (`co-axm1-ci` agent) requires auth credentials or pulls `ansible-woodpecker:latest` via `auth.json` / Woodpecker secrets during the `:5000` → `:443` switch.
@@ -61,7 +61,7 @@
 
 > **No Kubernetes** — implement HA strictly via a second standalone Zot Podman container behind Hetzner Caddy using Zot's native `sync` extension, **only if** the `0.3` `/blobs` disk usage audit fits comfortably within Hetzner VPS free storage.
 
-- [ ] 6.1 Evaluate `0.3` `/blobs` size and growth rate against `de-fsn1-hv-01` available disk space (confirm headroom for mirrored blobs + `storage.gc` / `retention`).
+- [x] 6.1 Evaluate `0.3` `/blobs` size and growth rate against `de-fsn1-hv-01` available disk space (confirm headroom for mirrored blobs + `storage.gc` / `retention`) *(approved: 6.2G total / ~2.7G image blobs vs 68G free on `/dev/sda1` + 50G `/dev/sdb`)*.
 - [ ] 6.2 Provision the `de-fsn1` Zot Incus container and storage volumes via OpenTofu (`infra/environments/vps-hetzner/`), using non-overlapping subnets and keeping Zot on `trusted` (matching `co-axm1-reg`).
 - [ ] 6.3 Add `de-fsn1-reg` to Ansible inventory (`registry_servers`) with its own encrypted `host_vars/de-fsn1-reg/vault.yml` (reusing the same `htpass` / sync / OIDC vault pattern, zero plaintext secrets).
 - [ ] 6.4 Configure peer-to-peer Zot `sync` between `co-axm1-reg` and `de-fsn1-reg` (using `onDemand: true` + scheduled poll for custom repos, avoiding pull loops) and route each AZ's local Caddy / `site_*.yml` `registry_url` to its local Zot (with failover to the peer AZ).
