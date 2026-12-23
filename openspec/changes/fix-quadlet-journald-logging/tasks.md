@@ -19,7 +19,10 @@
 
 - [x] 2.1 Add read-only `tags: [verify]` assertions (`when: not ansible_check_mode`) in `roles/base/tasks/verify.yml` confirming drop-in exists, `/var/log/journal` is mounted on `tmpfs`, and `journalctl --user -n 1` works as `bmc`.
 - [ ] 2.2 Validate OpenTofu (`tofu validate`) and Ansible (`ansible-lint --offline`, `--syntax-check`).
-- [ ] 2.3 Apply OpenTofu (`tmpfs:` on `/var/log/journal`) **first**, then run `base.yml` on `de-fsn1-dns-lab` + `de-fsn1-reg` (canary), verify `journalctl --user -u blocky` and `journalctl --user -u zot` work as `bmc`, then roll out fleet-wide.
+- [ ] 2.3 Roll out `/var/log/journal` `tmpfs:` device **one container at a time** (Incus rejects hot-plugging `tmpfs:` on running instances):
+  - **Canary (`de-fsn1-reg`):** `incus stop registry` → `tofu apply -target=module.default.module.system_containers.incus_instance.registry` → `incus start registry` → `base.yml --limit de-fsn1-reg` → verify `journalctl --user -u zot` as `bmc`.
+  - **Remaining `de-fsn1` waves** (one at a time, `proxy` last).
+  - **Remaining `co-axm1` waves** (one at a time, `bastion` last).
 
 ## 3. Archive & Resume `zot-registry-overhaul`
 

@@ -59,6 +59,25 @@ Instead of fighting `systemd-journald`'s `Storage=volatile` limitations or forci
    - Effective `journald` config sets `Storage=persistent`, `SplitMode=uid`, `SystemMaxUse=`.
    - `container_user` is in `systemd-journal` and `journalctl --user -n 1` works without `root`/`sudo`.
 
+## Rollout Procedure (Stop Required for `tmpfs:` Device)
+
+Incus **rejects hot-plugging `tmpfs:` disk devices on running containers**:
+> `Failed to add device "journal": Device cannot be added when instance is running`
+
+Therefore, do **NOT** run an untargeted `tofu apply` across live containers. Roll out **one container (or small safe group) at a time**:
+
+1. **Stop** the target instance (`incus stop <instance-name>` on its hypervisor).
+2. **Apply OpenTofu** scoped to that instance (`tofu apply -target=...`).
+3. **Start** the instance (`incus start <instance-name>`).
+4. **Run `base.yml --limit <inventory-host>`** (deploys `10-homelab.conf`, runs `systemd-tmpfiles`, restarts `systemd-journald`, and verifies `findmnt` = `tmpfs` + `journalctl --user -n 1` works as `bmc`).
+5. **Confirm** `journalctl --user -u <service>` works as `bmc` before moving to the next container.
+
+### Safe Rollout Order
+- **Wave 1 (Canary — low risk):** `de-fsn1-reg` (`registry` on `hetzner-vps`; `co-axm1-reg` covers Zot via active-active Caddy failover).
+- **Wave 2 (Secondary `de-fsn1`):** `dns-hetzner` (`de-fsn1-dns-lab`), `monitoring` (`de-fsn1-mon`), `knowledge` (`de-fsn1-km`), `vpn` (`de-fsn1-vpn`).
+- **Wave 3 (`de-fsn1` critical):** `security` (`de-fsn1-sec`), `remote` (`de-fsn1-remote`), `reverse-proxy` (`de-fsn1-proxy`) — one at a time.
+- **Wave 4 (`co-axm1`):** `torrent`, `monitoring`, `automation`, `streaming`, `code`, `registry`, `dns-home`, `dns-vpn`, `dns-homelab`, `reverse-proxy`, `bastion` (always keep `bastion` last and run its stop/apply/start carefully!).
+
 ## Fleet-Wide Audit Command (Phase 0 — Confirm Current State)
 
 Run on **each hypervisor** (`bmc@cube` and `bmc@hetzner-vps`) before rollout:
