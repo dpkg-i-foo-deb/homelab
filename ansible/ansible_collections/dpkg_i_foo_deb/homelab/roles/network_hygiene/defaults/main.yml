@@ -1,0 +1,29 @@
+---
+network_hygiene_is_hypervisor: false
+network_hygiene_nm_dropin_path: /etc/NetworkManager/conf.d/90-incus-ovn-unmanaged.conf
+network_hygiene_nm_legacy_dropins:
+  - /etc/NetworkManager/conf.d/99-incus-ignore.conf
+network_hygiene_allowed_wg_interfaces: []
+network_hygiene_allowed_wg_files: []
+network_hygiene_forbidden_route_prefixes:
+  - 10.0.6.0/24
+  - 10.0.252.0/24
+  - 10.0.200.0/22
+  - 10.0.202.0/24
+  - 10.0.203.0/24
+network_hygiene_forbidden_vpn_unit_patterns:
+  - '^wg-quick@(?!wg-ovn\.service$).+\.service$'
+  - '^openvpn.*\.service$'
+  - '^tailscaled\.service$'
+  - '^strongswan.*\.service$'
+  - '^ipsec\.service$'
+network_hygiene_unmanaged_patterns:
+  - 'br-int'
+  - 'ovs-system'
+  - 'ovn-uplink'
+  - 'incusovn*'
+  - 'genev_sys_*'
+  - 'veth*'
+  - 'tap*'
+  - 'ovn-*'
+  - 'wg-ovn'

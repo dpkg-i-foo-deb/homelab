@@ -1,0 +1,20 @@
+---
+- name: Enforce NetworkManager-OVN coexistence and verify hypervisor network hygiene
+  hosts: hypervisors
+  roles:
+    - role: dpkg_i_foo_deb.homelab.network_hygiene
+      vars:
+        network_hygiene_is_hypervisor: true
+        network_hygiene_allowed_wg_interfaces:
+          - wg-ovn
+        network_hygiene_allowed_wg_files:
+          - wg-ovn.conf
+
+- name: Verify system container network hygiene
+  hosts: all, !hypervisors
+  roles:
+    - role: dpkg_i_foo_deb.homelab.network_hygiene
+      vars:
+        network_hygiene_is_hypervisor: false
+        network_hygiene_allowed_wg_interfaces: []
+        network_hygiene_allowed_wg_files: []

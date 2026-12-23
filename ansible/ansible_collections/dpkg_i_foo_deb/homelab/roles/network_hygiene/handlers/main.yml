@@ -1,0 +1,10 @@
+---
+- name: Reload NetworkManager configuration without restarting daemon
+  become: true
+  ansible.builtin.command:
+    argv:
+      - nmcli
+      - general
+      - reload
+      - conf
+  changed_when: true
