@@ -132,3 +132,47 @@ resource "incus_network_forward" "ovn_uplink_dmz_reverse_proxy" {
 
   depends_on = [incus_network_forward.dmz_reverse_proxy]
 }
+
+resource "incus_network_peer" "trusted_remote" {
+  name               = "ovn-ic-peer"
+  network            = module.networks.trusted.name
+  type               = "remote"
+  target_integration = incus_network_integration.ovn_ic.name
+  description        = "Remote OVN-IC peering for trusted across co-axm1 and de-fsn1"
+}
+
+resource "incus_network_peer" "trusted_to_dmz" {
+  name           = "dmz-peer"
+  network        = module.networks.trusted.name
+  type           = "local"
+  target_network = module.networks.dmz.name
+  target_project = "default"
+  description    = "Local peering from trusted to dmz (Vaultwarden/Keycloak/Headscale/Trilium)"
+}
+
+resource "incus_network_peer" "dmz_to_trusted" {
+  name           = "trusted-peer"
+  network        = module.networks.dmz.name
+  type           = "local"
+  target_network = module.networks.trusted.name
+  target_project = "default"
+  description    = "Local peering from dmz to trusted"
+}
+
+resource "incus_network_peer" "trusted_to_management" {
+  name           = "management-peer"
+  network        = module.networks.trusted.name
+  type           = "local"
+  target_network = module.networks.management.name
+  target_project = "default"
+  description    = "Local peering from trusted to management"
+}
+
+resource "incus_network_peer" "management_to_trusted" {
+  name           = "trusted-peer"
+  network        = module.networks.management.name
+  type           = "local"
+  target_network = module.networks.trusted.name
+  target_project = "default"
+  description    = "Local peering from management to trusted"
+}
