@@ -55,5 +55,6 @@
 
 ## Notes / Separate Follow-Ups Observed During Planning
 - `ansible/playbooks/torrent.yml:35` still lists `dns: ['10.0.2.3']` (stale IP vs. `10.0.2.5`) — address in its own small fix, not silently inside this cleanup change.
-- `ansible/playbooks/hypervisor.yml` enables `powertop` — confirm during Phase 0/1 whether it touches NIC power saving on `enp4s0`/`eth0`.
+- **Future task — `powertop` & low-power tuning on `co-axm1-hv-01`:** Check whether `powertop` (`ansible/playbooks/hypervisor.yml`) is actually needed and apply safe low-power adjustments on `co-axm1-hv-01` without risking NIC drops on `enp4s0`.
+- **`br_netfilter` (keep):** Likely required for legacy/bridge-level MAC filtering — keep `br_netfilter` loaded in `incus_server/tasks/modprobe.yml` (verify `bridge-nf-call-*` sysctl state only; do not remove).
 - Re-creating a proper rescue WireGuard VPN remains a separate future OpenSpec change.
