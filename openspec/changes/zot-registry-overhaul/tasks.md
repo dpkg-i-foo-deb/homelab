@@ -51,11 +51,11 @@
 
 > Keep `registry_oidc_enabled: false` until `2.2` credential rotation and fleet verification are complete (servers continue authenticating via `htpass`).
 
-- [ ] 5.1 Generate Zot OIDC client secret locally (`openssl rand -base64 32`) and encrypt it with `ansible-vault encrypt_string` in a shared `group_vars` file readable by both `co-axm1-reg` and `de-fsn1-sec`.
-- [ ] 5.2 Set `registry_oidc_enabled: true` in the same shared `group_vars` file.
-- [ ] 5.3 Apply `ansible/playbooks/security.yml --limit de-fsn1-sec --ask-vault-pass --ask-become-pass` to register the Zot Keycloak client (`https://registry.baremetalcloud.org/zot/auth/callback/oidc`).
-- [ ] 5.4 Apply `ansible/playbooks/registry.yml --limit co-axm1-reg --ask-vault-pass --ask-become-pass` to deploy `/var/zot/oidc-credentials.json` (`0600`) and enable `http.auth.openid` + `apikey: true` in Zot.
-- [ ] 5.5 Verify interactive Keycloak login in the Zot UI (`https://registry.baremetalcloud.org`), verify `htpass` Podman pulls/pushes still work unaffected, and confirm Zot restarts cleanly via Quadlet if needed.
+- [x] 5.1 Generate Zot OIDC client secret locally (`openssl rand -base64 32`) and encrypt it with `ansible-vault encrypt_string` in a shared `group_vars` file readable by both `co-axm1-reg` and `de-fsn1-sec`.
+- [x] 5.2 Set `registry_oidc_enabled: true` in the same shared `group_vars` file.
+- [x] 5.3 Apply `ansible/playbooks/security.yml --limit de-fsn1-sec --ask-vault-pass --ask-become-pass` to register the Zot Keycloak client (`https://registry.baremetalcloud.org/zot/auth/callback/oidc`).
+- [x] 5.4 Apply `ansible/playbooks/registry.yml --limit co-axm1-reg --ask-vault-pass --ask-become-pass` to deploy `/var/zot/oidc-credentials.json` (`0600`) and enable `http.auth.openid` + `apikey: true` in Zot.
+- [x] 5.5 Verify interactive Keycloak login in the Zot UI (`https://registry.baremetalcloud.org`), verify `htpass` Podman pulls/pushes still work unaffected, and confirm Zot restarts cleanly via Quadlet if needed.
 
 ## 6. Second Zot Registry on Hetzner (`de-fsn1`) — Active-Active Sync HA (Conditional Final Step)
 
