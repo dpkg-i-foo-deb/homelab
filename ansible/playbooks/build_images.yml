@@ -1,5 +1,5 @@
 - name: Build required images
-  hosts: registry_servers
+  hosts: co-axm1-reg
   tags: image-build
   tasks:
     - name: Prune container images

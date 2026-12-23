@@ -182,6 +182,7 @@ flowchart TB
       sec["de-fsn1-sec (10.0.254.10) · Vaultwarden · Keycloak · Postgres"]
       km["de-fsn1-km (10.0.254.11) · TriliumNext · oauth2-proxy"]
       vpn["de-fsn1-vpn (10.0.254.12) · Headscale"]
+      dreg["de-fsn1-reg (10.0.254.13) · Zot Registry (HA Sync)"]
       ddns["dns-hetzner (10.0.254.5) · OpenTofu only"]
     end
   end
@@ -241,7 +242,7 @@ flowchart LR
 | Site | Inventory Hostname | Network | IP | Services |
 | --- | --- | --- | --- | --- |
 | `co-axm1` | `co-axm1-media` | `trusted` | `10.0.0.13` | Navidrome, Immich (server + ML + DB/cache) |
-| `co-axm1` | `co-axm1-reg` | `trusted` | `10.0.0.14` | Zot container registry |
+| `co-axm1` | `co-axm1-reg` | `trusted` | `10.0.0.14` | Zot container registry (active-active sync w/ `de-fsn1-reg`) |
 | `co-axm1` | `co-axm1-code` | `trusted` | `10.0.0.15` | `code-server`, `oauth2-proxy` |
 | `co-axm1` | `co-axm1-bastion` | `management` | `10.0.1.10` | Ansible control workspace, OpenTofu state |
 | `co-axm1` | `co-axm1-ci` | `management` | `10.0.1.11` | Woodpecker CI server + agent |
@@ -258,6 +259,7 @@ flowchart LR
 | `de-fsn1` | `de-fsn1-sec` | `trusted` | `10.0.254.10` | Vaultwarden, Keycloak, PostgreSQL |
 | `de-fsn1` | `de-fsn1-km` | `trusted` | `10.0.254.11` | TriliumNext, `oauth2-proxy` |
 | `de-fsn1` | `de-fsn1-vpn` | `trusted` | `10.0.254.12` | Headscale |
+| `de-fsn1` | `de-fsn1-reg` | `trusted` | `10.0.254.13` | Zot container registry (active-active sync w/ `co-axm1-reg`) |
 
 ### Active `incus_network_forward` Rules
 

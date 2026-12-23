@@ -62,8 +62,8 @@
 > **No Kubernetes** — implement HA strictly via a second standalone Zot Podman container behind Hetzner Caddy using Zot's native `sync` extension, **only if** the `0.3` `/blobs` disk usage audit fits comfortably within Hetzner VPS free storage.
 
 - [x] 6.1 Evaluate `0.3` `/blobs` size and growth rate against `de-fsn1-hv-01` available disk space (confirm headroom for mirrored blobs + `storage.gc` / `retention`) *(approved: 6.2G total / ~2.7G image blobs vs 68G free on `/dev/sda1` + 50G `/dev/sdb`)*.
-- [ ] 6.2 Provision the `de-fsn1` Zot Incus container and storage volumes via OpenTofu (`infra/environments/vps-hetzner/`), using non-overlapping subnets and keeping Zot on `trusted` (matching `co-axm1-reg`).
-- [ ] 6.3 Add `de-fsn1-reg` to Ansible inventory (`registry_servers`) with its own encrypted `host_vars/de-fsn1-reg/vault.yml` (reusing the same `htpass` / sync / OIDC vault pattern, zero plaintext secrets).
-- [ ] 6.4 Configure peer-to-peer Zot `sync` between `co-axm1-reg` and `de-fsn1-reg` (using `onDemand: true` + scheduled poll for custom repos, avoiding pull loops) and route each AZ's local Caddy / `site_*.yml` `registry_url` to its local Zot (with failover to the peer AZ).
+- [x] 6.2 Provision the `de-fsn1` Zot Incus container and storage volumes via OpenTofu (`infra/environments/vps-hetzner/default/system-containers/registry.tofu`), using non-overlapping subnets and keeping Zot on `trusted` (`10.0.254.13`).
+- [ ] 6.3 Add `de-fsn1-reg` to Ansible inventory (`registry_servers`) with its own encrypted `host_vars/de-fsn1-reg/vault.yml` *(inventory + `vault.yml.example` done; encrypted `vault.yml` creation on bastion pending)*.
+- [x] 6.4 Configure peer-to-peer Zot `sync` between `co-axm1-reg` and `de-fsn1-reg` (using `onDemand: true` + `15m` poll for custom repos, avoiding pull loops) and route each AZ's local Caddy to its local Zot first with automatic failover (`lb_policy first`) to the peer AZ.
 - [ ] 6.5 Verify active-active replication (push to `co-axm1-reg` → pull from `de-fsn1-reg` and vice versa), verify failover when one Zot is stopped, and run `--tags verify` on both hosts.
-- [ ] 6.6 Update `README.md` Mermaid architecture diagrams and service tables to reflect the dual-AZ Zot active-active setup in the same change.
+- [x] 6.6 Update `README.md` Mermaid architecture diagrams and service tables to reflect the dual-AZ Zot active-active setup in the same change.

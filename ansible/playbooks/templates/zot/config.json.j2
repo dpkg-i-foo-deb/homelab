@@ -154,7 +154,28 @@
               "destination": "/lscr"
             }
           ]
-        }
+        }{% if registry_peer_url | default('') | length > 0 %},
+        {
+          "urls": [
+            "{{ registry_peer_url }}"
+          ],
+          "onDemand": true,
+          "tlsVerify": false,
+          "pollInterval": "15m",
+          "maxRetries": 3,
+          "retryDelay": "30s",
+          "content": [
+            {
+              "prefix": "caddy-bmc"
+            },
+            {
+              "prefix": "code-server-bmc"
+            },
+            {
+              "prefix": "ansible-woodpecker"
+            }
+          ]
+        }{% endif %}
       ]
     }
   }

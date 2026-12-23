@@ -22,6 +22,16 @@
         owner: '{{ container_user }}'
         group: '{{ container_user }}'
 
+    - name: Resolve peer Zot registry endpoint for active-active sync
+      ansible.builtin.set_fact:
+        registry_peer_name: "{{ (groups['registry_servers'] | difference([inventory_hostname])) | first | default('') }}"
+        registry_peer_host: >-
+          {{ (hostvars[(groups['registry_servers'] | difference([inventory_hostname])) | first]['ansible_host'] ~ ':5000')
+             if (groups['registry_servers'] | difference([inventory_hostname])) | length > 0 else '' }}
+        registry_peer_url: >-
+          {{ ('http://' ~ hostvars[(groups['registry_servers'] | difference([inventory_hostname])) | first]['ansible_host'] ~ ':5000')
+             if (groups['registry_servers'] | difference([inventory_hostname])) | length > 0 else '' }}
+
     - name: Template Zot configuration file
       become: true
       vars:
