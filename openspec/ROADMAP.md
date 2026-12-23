@@ -52,6 +52,7 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
 - [ ] **Enable ZRAM on both hypervisors** (`co-axm1-hv-01`, `de-fsn1-hv-01`) with safe, conservative defaults. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Evaluate `powertop` & low-power tuning on `co-axm1-hv-01`** — check whether `powertop` (`ansible/playbooks/hypervisor.yml`) is actually needed and apply safe low-power adjustments without risking NIC drops on `enp4s0`. *(Origin: `network-cleanup-and-nm-hardening`)*
 - [ ] **Ensure `journalctl` captures logs from containers** — establish consistent container → journald forwarding and retention. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Overhaul and harden systemd Quadlet usage** — audit and improve `roles/quadlet_service` across the fleet, including proper `.image` / `.volume` Quadlet units, container logging integration (`journald` / log drivers), and reliable restart/reload semantics (e.g., avoid unconditional restarts on every Ansible run).
 - [ ] **Re-deploy Grafana plus tracing and logging** — restore full observability stack on the homelab. *(Origin: `linux-bridge-2-ovn`)*
 
 ## Applications & Storage

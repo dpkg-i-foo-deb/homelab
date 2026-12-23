@@ -26,12 +26,12 @@
   - `ansible-lint --offline ansible/playbooks/dns.yml`
   - `ansible-playbook --syntax-check ansible/playbooks/dns.yml`
 - [ ] 3.2 Run targeted `tofu -chdir=infra/environments/cube-server plan -target=incus_network_forward.reverse_proxy_lan -target=incus_network_forward.ovn_uplink_dns_home`, verify `1 to add, 1 to change, 0 to destroy` (keeping `53/tcp` and `53/udp` intact), then apply.
-- [ ] 3.3 Run `ansible-playbook --check --diff ansible/playbooks/dns.yml --ask-vault-pass --ask-become-pass`, review diffs (confirm `dns-home`/`dns-vpn` → `192.168.8.10` and `dns-lab` → `10.0.5.10`), then apply without `--check`.
+- [x] 3.3 Run `ansible-playbook --check --diff ansible/playbooks/dns.yml --ask-vault-pass --ask-become-pass`, review diffs (confirm `dns-home`/`dns-vpn` → `192.168.8.10` and `dns-lab` → `10.0.5.10`), then apply without `--check`. *(Verified `2026-12-23`: `dns.yml` applied cleanly.)*
 
 ## 4. End-to-End Live Verification & Archive
 
 - [ ] 4.1 On `bmc@cube`, confirm `incus network forward show ovn-uplink 192.168.8.10` lists all `6` ports (`53`, `80`, `443` TCP+UDP) and `incus network forward show reverse_proxy 10.240.0.242` lists `4` ports (`80`, `443` TCP+UDP) targeting `10.0.5.10`.
-- [ ] 4.2 Verify DNS resolution:
+- [ ] 4.2 Verify DNS resolution *(partially verified `2026-12-23` from `bastion`: `dig +short @10.0.2.2/@10.0.2.4/@10.0.2.5 personal.code.baremetalcloud.org` returned `192.168.8.10`, `192.168.8.10`, `10.0.5.10`; still confirm `@192.168.8.10` external + local resolution)*:
   - `dig +short @192.168.8.10 <host>.baremetalcloud.org` → `192.168.8.10` (`dns-home`).
   - `dig +short @192.168.8.10 baremetalcloud.org` → `46.224.174.85` (external/home DNS intact).
   - `incus exec bastion -- dig +short @10.0.2.4 <host>.baremetalcloud.org` → `192.168.8.10` (`dns-vpn`).
