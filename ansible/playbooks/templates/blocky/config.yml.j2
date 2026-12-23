@@ -11,10 +11,13 @@ bootstrapDns:
 customDNS:
   filterUnmappedTypes: false
   mapping:
-{% if blocky_custom_dns is defined %}
-{% for domain, target in blocky_custom_dns.items() %}
-    {{ domain }}: {{ target }}
-{% endfor %}
+{% if blocky_site_profile | default('co-axm1') == 'de-fsn1' %}
+    {{ auth_host }}.{{ internet_host }}: {{ blocky_reverse_proxy_target }}
+    {{ remote_ssh_host }}.{{ internet_host }}: {{ blocky_reverse_proxy_target }}
+    {{ password_mgr_host }}.{{ internet_host }}: {{ blocky_reverse_proxy_target }}
+    {{ notes_host }}.{{ internet_host }}: {{ blocky_reverse_proxy_target }}
+    {{ vpn_host }}.{{ internet_host }}: {{ blocky_reverse_proxy_target }}
+    {{ registry_host }}.{{ internet_host }}: {{ blocky_reverse_proxy_target }}
 {% else %}
     {{ registry_host }}.{{ internet_host }}: {{ blocky_reverse_proxy_target }}
     {{ code_personal_host }}.{{ internet_host }}: {{ blocky_reverse_proxy_target }}
