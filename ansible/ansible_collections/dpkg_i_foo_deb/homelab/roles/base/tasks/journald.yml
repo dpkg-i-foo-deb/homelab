@@ -63,3 +63,15 @@
   when:
     - not ansible_check_mode
     - (base_journald_system_file.matched | default(0)) == 0
+
+- name: Flush runtime journal to /var/log/journal when not yet active
+  become: true
+  ansible.builtin.command:
+    argv:
+      - journalctl
+      - --flush
+  changed_when: false
+  check_mode: false
+  when:
+    - not ansible_check_mode
+    - (base_journald_system_file.matched | default(0)) == 0
