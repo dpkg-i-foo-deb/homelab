@@ -68,6 +68,7 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
 ## Applications & Storage
 
 - [ ] **Migrate container databases to a single HA distributed datastore** — consolidate databases across `co-axm1` and `de-fsn1`. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Audit deployed services for shared-storage-free multi-AZ HA replication** — evaluate every homelab service to identify which ones can be replicated across `co-axm1` and `de-fsn1` behind local-first Caddy failover without requiring shared storage (following the Zot `sync` active-active pattern). Include database-backed services, noting their dependency on the **HA distributed datastore** epic above.
 - [ ] **Migrate the current note management service (Trilium)** — evaluate and migrate to a better replacement. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Review and improve Zot registry deployment** — unify on `:443`, fix `0755` secret perms, remove hardcoded `htpass.j2` hash, move inline `!vault` sync creds, add RBAC/retention/health verification, persist Podman credentials in `~/.config/containers/auth.json` across `bmc`/`root`/`ansible`, and document/plan automated updates for `latest` tags (non-Quadlet scope). *(Origin: `linux-bridge-2-ovn`; in proposal: `openspec/changes/zot-registry-overhaul`)*
 - [ ] **Multi-AZ Zot registry HA via `sync` (no Kubernetes)** — deploy a peer Zot Podman container on `de-fsn1` with its own local storage and Zot's built-in `sync` extension (active/standby or active/active behind local Caddy) so each AZ has a resilient local registry.
