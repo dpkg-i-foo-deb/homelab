@@ -56,3 +56,39 @@ resource "incus_network_peer" "management_to_reverse_proxy" {
   target_project = "default"
   description    = "Local peering from management to reverse_proxy"
 }
+
+resource "incus_network_peer" "monitoring_to_reverse_proxy" {
+  name           = "reverse-proxy-peer"
+  network        = module.networks.monitoring.name
+  type           = "local"
+  target_network = module.networks.reverse_proxy.name
+  target_project = "default"
+  description    = "Local peering from monitoring to reverse_proxy (Grafana/Loki)"
+}
+
+resource "incus_network_peer" "reverse_proxy_to_monitoring" {
+  name           = "monitoring-peer"
+  network        = module.networks.reverse_proxy.name
+  type           = "local"
+  target_network = module.networks.monitoring.name
+  target_project = "default"
+  description    = "Local peering from reverse_proxy to monitoring (Grafana/Loki)"
+}
+
+resource "incus_network_peer" "monitoring_to_management" {
+  name           = "management-peer"
+  network        = module.networks.monitoring.name
+  type           = "local"
+  target_network = module.networks.management.name
+  target_project = "default"
+  description    = "Local peering from monitoring to management"
+}
+
+resource "incus_network_peer" "management_to_monitoring" {
+  name           = "monitoring-peer"
+  network        = module.networks.management.name
+  type           = "local"
+  target_network = module.networks.monitoring.name
+  target_project = "default"
+  description    = "Local peering from management to monitoring"
+}
