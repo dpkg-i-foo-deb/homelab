@@ -60,9 +60,9 @@
 
 ## 8. Final Fleet Verification & Cleanup
 
-- [ ] 8.1 Run `rg -n 'security\.port_isolation' infra/` and `rg -n '"ipv6\.address"' infra/environments/*/system-containers/ infra/environments/*/default/system-containers/` and confirm **0 matches** remain.
-- [ ] 8.2 Confirm `wireguard_underlay.yml --tags verify` and `ovn_ic.yml --tags verify` pass, `ansible all -m ping --ask-vault-pass` returns **`SUCCESS` for all active inventory hosts** (`18/18` after retiring both `vpn-gateway` containers), all Caddy endpoints respond, and cross-site `ping -M do -s 1332` passes with `0%` loss.
-- [ ] 8.3 Remove temporary `incus_network_forward.dns_homelab_legacy` (`10.240.0.241`) once no legacy bridges remain, confirm `tofu plan` reports zero drift on both `cube-server` and `vps-hetzner`, and remove disposable `ovn-test-co` / `ovn-test-de` containers when no longer needed.
+- [x] 8.1 Run `rg -n 'security\.port_isolation' infra/` and `rg -n '"ipv6\.address"' infra/environments/*/system-containers/ infra/environments/*/default/system-containers/` and confirm **0 matches** remain. *(Verified `2026-12-23`: 0 matches for both.)*
+- [ ] 8.2 Confirm `wireguard_underlay.yml --tags verify` and `ovn_ic.yml --tags verify` pass, `ansible all -m ping --ask-vault-pass` returns **`SUCCESS` for all active inventory hosts** (`18/18` after retiring both `vpn-gateway` containers), all Caddy endpoints respond, and cross-site `ping -M do -s 1332` passes with `0%` loss. *(Verified `2026-12-23`: Ansible `18/18` and Termix all green after `16b0e73`; remaining final sign-off: `--tags verify`, Caddy endpoints, cross-site MTU ping.)*
+- [ ] 8.3 Remove temporary `incus_network_forward.dns_homelab_legacy` (`10.240.0.241`) once no legacy bridges remain, confirm `tofu plan` reports zero drift on both `cube-server` and `vps-hetzner`, and remove disposable `ovn-test-co` / `ovn-test-de` containers when no longer needed. *(`dns_homelab_legacy` destroyed `2026-12-23`; remaining: confirm zero-drift `tofu plan` on both sites and optional `ovn-test-co`/`ovn-test-de` cleanup.)*
 
 ## Workflow follow-up (Future OpenSpec Specs)
 
@@ -84,4 +84,8 @@
 - Propose a future OpenSpec change to **trim systemd services in system containers**: audit running units, identify services that can be disabled/removed, and update cloud-init templates accordingly.
 - Propose a future OpenSpec change to **review and optimize `tmpfs` mounts in system containers**: move ephemeral/disposable mountpoints to RAM (`tmpfs`) to improve performance safely.
 - Propose a future OpenSpec change to **enable ZRAM on both hypervisors** (`co-axm1-hv-01`, `de-fsn1-hv-01`) with safe, conservative defaults.
+- Propose a future OpenSpec change to **ensure `journalctl` captures logs from containers** (consistent container → journald forwarding/retention).
+- Propose a future OpenSpec change to **re-deploy Grafana plus tracing and logging** (full observability stack on the homelab).
+- Propose a future OpenSpec change to **migrate the current note management service** (Trilium) to a better replacement.
+- Propose a future OpenSpec change to **review and improve the Zot registry deployment**, persist Podman credentials in system containers, and configure automated updates for containers tracking the `latest` tag.
 - Archive `linux-bridge-2-ovn` once Phase 8 passes.
