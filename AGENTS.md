@@ -22,6 +22,11 @@ Hybrid homelab Infrastructure-as-Code split across two independent **Incus** dep
 5. **Do not modify unrelated dirty files** without asking (check `git status` first).
 6. **Check all existing port bindings before touching hypervisor ports.** Search all `type = "proxy"`, `listen`, `connect`, and service port definitions across `infra/` and `ansible/` (without truncating results) before choosing or changing any host-level port. Never assume a port range is free (e.g., `hetzner-hypervisor` already proxies `51820–51823/udp` to `vpn-gateway`).
 
+## Architecture Constraints
+- **No Kubernetes.** Do not propose or deploy Kubernetes (including k3s, microk8s, or k0s).
+- **Prefer FOSS.** Choose free and open-source software over proprietary options by default, allowing pragmatic exceptions where justified (e.g., Google Antigravity, Cloudflare DNS).
+- **High Availability pattern.** When HA is desired, implement it using **Caddy** and **Podman** containers distributed across **Incus** servers.
+
 ## Key Conventions
 - **Ansible**: `ansible.cfg` configures `inventory = ansible/inventory/production`, `roles_path = ansible/roles:./`, and `collections_path = ansible/ansible_collections:./:/usr/share/ansible/collections`. Collections are listed in `requirements.yml`.
 - **OpenTofu**: Uses `lxc/incus` provider (`version = "1.2.1"`). Keep `cube-server` and `vps-hetzner` subnets non-overlapping. State lives on the bastion host (not accessible from `code-server`), so skip `tofu plan`/`apply` here.

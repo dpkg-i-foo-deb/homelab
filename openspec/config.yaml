@@ -10,6 +10,9 @@ skillsScope: project
 #     Designs and tasks must cover Windows, macOS, and Linux
 #     Write all artifacts in Spanish
 
+context: |
+  No Kubernetes (k8s/k3s/microk8s/k0s) is allowed. Prefer FOSS software with pragmatic exceptions (e.g., Google Antigravity, Cloudflare DNS). Implement HA via Caddy and Podman containers across Incus servers.
+
 rules:
   tasks:
     - Include updating affected README.md Mermaid diagram(s) and reference tables when a change modifies networks, subnets, OVN peerings, incus_network_forward rules, hypervisors, containers, services, DNS routing, or CI/CD workflows.
