@@ -109,6 +109,8 @@
           dir_mounts:
             - src: '/var/zot'
               dest: '/etc/zot:z'
+              mode: '0750'
+              recurse: false
             - src: '/blobs'
               dest: '/var/lib/registry:z'
 
