@@ -73,3 +73,21 @@
           volumes:
             - name: 'blocky_cache'
               dest: '/var/cache/blocky/lists:z'
+
+- name: Flush systemd-resolved DNS caches across fleet
+  hosts: all:!dns_servers
+  gather_facts: false
+  tasks:
+    - name: Gather service facts to detect systemd-resolved
+      ansible.builtin.service_facts:
+
+    - name: Flush systemd-resolved DNS cache
+      become: true
+      ansible.builtin.command:
+        argv:
+          - resolvectl
+          - flush-caches
+      changed_when: false
+      when:
+        - not ansible_check_mode
+        - (ansible_facts.services['systemd-resolved.service'].state | default('')) == 'running'

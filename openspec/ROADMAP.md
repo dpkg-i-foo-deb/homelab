@@ -11,18 +11,21 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
 
 ## High Priority
 
-- [ ] **Expose `co-axm1` Caddy (`80`/`443`) to the home LAN** — add chained native `incus_network_forward` rules (`192.168.8.10:80/443` → `10.240.0.242:80/443` → `10.0.5.10:80/443`, TCP+UDP) and update the 5 `customDNS.mapping` entries in `ansible/playbooks/templates/blocky/config.yml.j2` to `192.168.8.10`. *(Origin: `linux-bridge-2-ovn`)*
+- [x] **Expose `co-axm1` Caddy (`80`/`443`) to the home LAN** — add chained native `incus_network_forward` rules (`192.168.8.10:80/443` → `10.240.0.242:80/443` → `10.0.5.10:80/443`, TCP+UDP) and update `customDNS.mapping` in `ansible/playbooks/templates/blocky/config.yml.j2` (split-horizon: `dns-home`/`dns-vpn` → `192.168.8.10`, `dns-lab` → `10.0.5.10`). *(Completed in [`2026-12-23-expose-co-axm1-caddy-lan`](changes/archive/2026-12-23-expose-co-axm1-caddy-lan/tasks.md).)*
 
 ## Networking, DNS & OVN
 
-- [ ] **Distributed Incus OVN Network ACLs** — design and deploy stateful micro-segmentation across `co-axm1` and `de-fsn1`, replacing the removed `security.port_isolation` flags and legacy `cube-server/acls/` module. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Distributed Incus OVN Network ACLs for homelab hardening** — design and deploy stateful micro-segmentation across `co-axm1` and `de-fsn1` for overall homelab hardening, replacing the removed `security.port_isolation` flags and legacy `cube-server/acls/` module (and pairing with Zot registry peering validation below). *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Enforce Blocky DNS usage on `de-fsn1` (`vps-hetzner`) instances** — configure `dns.nameservers` to point to Blocky rather than external defaults. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **HA VPN with device ad-blocking & scalable WireGuard-based FOSS VPN research** — research FOSS WireGuard-based VPN solutions that are easier to scale than Headscale (currently `de-fsn1-vpn`), implement a highly available VPN supporting ad-blocking on client devices, and revisit `co-axm1-dns-vpn`'s Blocky `customDNS.mapping` target (`blocky_reverse_proxy_target`).
+- [ ] **Re-validate Zot registry networking (port `:5000` workaround)** — check whether the split `:5000` port requirement (originally introduced for the legacy Linux bridge setup) is still needed under OVN, or whether safe explicit peerings combined with OVN ACLs allow direct access cleanly across networks/sites.
 - [ ] **Re-create the rescue WireGuard VPN properly** — design a clean, declarative replacement for the retired `vpn-gateway` `wg_admin` and untracked `wg_rescue` tunnels. *(Origin: `linux-bridge-2-ovn`, `network-cleanup-and-nm-hardening`)*
 - [ ] **Integrate the GL.iNet router (`192.168.8.1`)** — make it reachable from Termix, manageable via Ansible (avoiding manual LuCI-only edits), and attached to the rescue WireGuard VPN. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Rename `co-axm1` `reverse_proxy` network to `dmz`** — match `de-fsn1` (`vps-hetzner`) naming, simplify cross-site OVN-IC peering onto the standard `ovn-ic` integration, and retire the `ovn-ic-peer` workaround. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Renumber/migrate networks to a clearer subnet allocation scheme** — replace confusing `2xx` ranges (such as `10.0.251.0/24`–`10.0.254.0/24` and `10.24x.0.0/24`) with a cleaner scheme across both sites. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Add local DNS resolution in Blocky for canonical server hostnames** — resolve `<hostname>.baremetalcloud.org` entries matching the naming schema. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Fix stale DNS server IP in `ansible/playbooks/torrent.yml:35`** — update `dns: ['10.0.2.3']` to `10.0.2.5`. *(Origin: `network-cleanup-and-nm-hardening`)*
+- [ ] **DNS-specific assertions** — add automated verification confirming Blocky ad-blocking actually blocks denylisted domains, hosts/containers cannot bypass homelab DNS to query external DNS resolvers directly, and split-horizon records resolve as expected.
 
 ## Security, Access & Environments
 
@@ -30,6 +33,8 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
   - **`production`**: zero direct agent access (changes arrive strictly via Ansible and OpenTofu; nothing manual allowed).
   - **`research-and-development`**: full unrestricted agent access with permissions explicitly provisioned.
   - **`testing`**: read-only agent access. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Improve and harden Keycloak deployment** — harden configuration, enable passkey (WebAuthn) support, and create/apply a custom theme.
+- [ ] **Migrate all encrypted Ansible variables to per-host vault files** — move every inline `!vault` variable out of `group_vars/all.yml`, playbooks (e.g., `reverse_proxy.yml`), and shared files into `host_vars/<host>/vault.yml`.
 - [ ] **Security audit & credential rotation** — analyze and rotate Incus TLS certificates, Ansible Vault passwords, and automation/CI-pipeline SSH keys and secrets. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Harden the Ansible automation user** — ensure passwordless `sudo` while enforcing that only the exact SSH public keys declared in the repository are authorized (`exclusive`). *(Origin: `linux-bridge-2-ovn`)*
 
@@ -47,6 +52,7 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
 - [ ] **Enable ZRAM on both hypervisors** (`co-axm1-hv-01`, `de-fsn1-hv-01`) with safe, conservative defaults. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Evaluate `powertop` & low-power tuning on `co-axm1-hv-01`** — check whether `powertop` (`ansible/playbooks/hypervisor.yml`) is actually needed and apply safe low-power adjustments without risking NIC drops on `enp4s0`. *(Origin: `network-cleanup-and-nm-hardening`)*
 - [ ] **Ensure `journalctl` captures logs from containers** — establish consistent container → journald forwarding and retention. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Overhaul and harden systemd Quadlet usage** — audit and improve `roles/quadlet_service` across the fleet, including proper `.image` / `.volume` Quadlet units, container logging integration (`journald` / log drivers), and reliable restart/reload semantics (e.g., avoid unconditional restarts on every Ansible run).
 - [ ] **Re-deploy Grafana plus tracing and logging** — restore full observability stack on the homelab. *(Origin: `linux-bridge-2-ovn`)*
 
 ## Applications & Storage
@@ -54,6 +60,7 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
 - [ ] **Migrate container databases to a single HA distributed datastore** — consolidate databases across `co-axm1` and `de-fsn1`. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Migrate the current note management service (Trilium)** — evaluate and migrate to a better replacement. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Review and improve Zot registry deployment** — persist Podman credentials in system containers and configure automated updates for containers tracking the `latest` tag. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Remove Last.fm configuration from Navidrome and request account removal** — drop Last.fm API credentials/integration from Navidrome (`co-axm1-media`) and request account deletion with Last.fm (now charges for API usage).
 
 ---
 

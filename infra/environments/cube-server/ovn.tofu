@@ -188,10 +188,47 @@ resource "incus_network_forward" "dns_home" {
   ]
 }
 
+resource "incus_network_forward" "reverse_proxy_lan" {
+  network        = module.networks.reverse_proxy.name
+  listen_address = "10.240.0.242"
+  description    = "Home LAN HTTP/HTTPS forward to reverse-proxy (10.0.5.10:80/443)"
+
+  ports = [
+    {
+      description    = "HTTP TCP"
+      protocol       = "tcp"
+      listen_port    = "80"
+      target_address = "10.0.5.10"
+      target_port    = "80"
+    },
+    {
+      description    = "HTTP UDP"
+      protocol       = "udp"
+      listen_port    = "80"
+      target_address = "10.0.5.10"
+      target_port    = "80"
+    },
+    {
+      description    = "HTTPS TCP"
+      protocol       = "tcp"
+      listen_port    = "443"
+      target_address = "10.0.5.10"
+      target_port    = "443"
+    },
+    {
+      description    = "HTTPS UDP"
+      protocol       = "udp"
+      listen_port    = "443"
+      target_address = "10.0.5.10"
+      target_port    = "443"
+    },
+  ]
+}
+
 resource "incus_network_forward" "ovn_uplink_dns_home" {
   network        = module.networks.ovn_uplink.name
   listen_address = "192.168.8.10"
-  description    = "Host LAN DNS forward to OVN dns-home forward (10.240.0.240:53)"
+  description    = "Host LAN forwards for DNS (10.240.0.240:53) and Caddy HTTP/HTTPS (10.240.0.242:80/443)"
 
   ports = [
     {
@@ -208,9 +245,40 @@ resource "incus_network_forward" "ovn_uplink_dns_home" {
       target_address = "10.240.0.240"
       target_port    = "53"
     },
+    {
+      description    = "HTTP TCP"
+      protocol       = "tcp"
+      listen_port    = "80"
+      target_address = "10.240.0.242"
+      target_port    = "80"
+    },
+    {
+      description    = "HTTP UDP"
+      protocol       = "udp"
+      listen_port    = "80"
+      target_address = "10.240.0.242"
+      target_port    = "80"
+    },
+    {
+      description    = "HTTPS TCP"
+      protocol       = "tcp"
+      listen_port    = "443"
+      target_address = "10.240.0.242"
+      target_port    = "443"
+    },
+    {
+      description    = "HTTPS UDP"
+      protocol       = "udp"
+      listen_port    = "443"
+      target_address = "10.240.0.242"
+      target_port    = "443"
+    },
   ]
 
-  depends_on = [incus_network_forward.dns_home]
+  depends_on = [
+    incus_network_forward.dns_home,
+    incus_network_forward.reverse_proxy_lan,
+  ]
 }
 
 resource "incus_network_peer" "trusted_remote" {
