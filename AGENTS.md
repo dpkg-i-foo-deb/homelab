@@ -46,3 +46,5 @@ tofu -chdir=infra/environments/vps-hetzner validate
 
 ## Change Workflow
 For multi-step architectural changes (e.g., migrations, networking redesigns), plan first in plain Markdown specs (e.g., `openspec/`) before editing production configs or playbooks. Track pending future proposals and follow-up tasks in `openspec/ROADMAP.md`.
+
+- **Architecture Diagrams (`README.md`)**: Any commit or PR that alters networks, subnets, OVN peerings, `incus_network_forward` rules, hypervisors, containers, deployed services, DNS routing, or CI/CD workflows MUST update the affected Mermaid diagram(s) and reference tables in `README.md` in the same change. Non-architectural edits (internal logic, comments, patch bumps) do not require diagram updates.

@@ -10,24 +10,11 @@ skillsScope: project
 #     Designs and tasks must cover Windows, macOS, and Linux
 #     Write all artifacts in Spanish
 
-# Per-artifact rules (optional)
-# Add custom rules for specific artifacts.
-# Example:
-#   rules:
-#     proposal:
-#       - Keep proposals under 500 words
-#       - Always state what is out of scope
-#     tasks:
-#       - Break tasks into chunks of max 2 hours
+rules:
+  tasks:
+    - Include updating affected README.md Mermaid diagram(s) and reference tables when a change modifies networks, subnets, OVN peerings, incus_network_forward rules, hypervisors, containers, services, DNS routing, or CI/CD workflows.
 
-# Per-operation guidance (optional)
-# Add advisory guidance for how apply and archive work should be conducted.
-# This is separate from artifact rules above.
-# Example:
-#   operations:
-#     apply:
-#       guidance:
-#         - Keep test summaries concise
-#     archive:
-#       guidance:
-#         - Summarize the archive outcome before finishing
+operations:
+  archive:
+    guidance:
+      - Confirm affected README.md Mermaid diagram(s) and reference tables are updated before archiving an architecture-affecting change.
