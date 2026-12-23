@@ -176,3 +176,24 @@ resource "incus_network_peer" "management_to_trusted" {
   target_project = "default"
   description    = "Local peering from management to trusted"
 }
+
+resource "incus_network_integration" "ovn_ic_peer" {
+  name        = "ovn-ic-peer"
+  type        = "ovn"
+  description = "OVN-IC integration keyed by peerName for cross-site networks with different names"
+
+  config = {
+    "ovn.northbound_connection" = "tcp:10.250.0.1:6645"
+    "ovn.southbound_connection" = "tcp:10.250.0.1:6646"
+    "ovn.transit.pattern"       = "ts-incus-{{ integrationName }}-{{ projectName }}-{{ peerName }}"
+  }
+}
+
+resource "incus_network_peer" "dmz_edge_remote" {
+  name               = "edge-proxy"
+  network            = module.networks.dmz.name
+  type               = "remote"
+  target_integration = incus_network_integration.ovn_ic_peer.name
+  description        = "Remote OVN-IC peering between de-fsn1 dmz and co-axm1 reverse_proxy (also provides return routes to remote management/trusted)"
+}
+
