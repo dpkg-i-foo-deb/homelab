@@ -18,11 +18,15 @@ Both Incus environments SHALL declare the global OVN-IC network integration in O
 - **THEN** `network.ovn.northbound_connection` is left unset (not declared via `incus_server`) so Incus uses `unix:/run/ovn/ovnnb_db.sock` without triggering API default-stripping errors
 
 ### Requirement: Dedicated parallel uplink bridges preserve production networks
-Each site SHALL provision a dedicated, non-overlapping uplink bridge (`ovn-uplink`) with DHCPv4 disabled, `ipv4.ovn.ranges`, and `ipv4.routes` covering its OVN subnets (so hypervisor hosts retain inbound routing to OVN containers from legacy bridges) rather than attaching OVN routers to existing production bridges.
+Each site SHALL provision a dedicated, non-overlapping uplink bridge (`ovn-uplink`) with DHCPv4 disabled, `ipv4.ovn.ranges`, and `ipv4.routes` covering its OVN subnets (`ovn-smoke` and the recycled `management` subnet) rather than attaching OVN routers to existing legacy bridges. Because Incus installs `ipv4.routes` on managed `type = "bridge"` uplinks as `scope link` entries (without `via <router-ip>`), OVN container IPs remain isolated from direct inbound access from legacy bridges and the host LAN unless explicitly exposed via `incus_network_forward` or peered on OVN.
 
 #### Scenario: Non-overlapping parallel uplink allocation
-- **WHEN** `ovn-uplink` is created in both environments
-- **THEN** `co-axm1` uses `10.240.0.1/24` (`ipv4.nat = true`, `ipv4.dhcp = false`, `ipv4.ovn.ranges = "10.240.0.10-10.240.0.250"`, `ipv4.routes = "10.242.1.0/24"`) and `de-fsn1` uses `10.241.0.1/24` (`ipv4.nat = true`, `ipv4.dhcp = false`, `ipv4.ovn.ranges = "10.241.0.10-10.241.0.250"`, `ipv4.routes = "10.242.2.0/24"`), leaving all existing `10.0.x.0/24` and `10.0.25x.0/24` bridges untouched
+- **WHEN** `ovn-uplink` is updated during the `management` cutover in both environments
+- **THEN** `co-axm1` uses `10.240.0.1/24` (`ipv4.nat = true`, `ipv4.dhcp = false`, `ipv4.ovn.ranges = "10.240.0.10-10.240.0.250"`, `ipv4.routes = "10.242.1.0/24,10.0.1.0/24"`) and `de-fsn1` uses `10.241.0.1/24` (`ipv4.nat = true`, `ipv4.dhcp = false`, `ipv4.ovn.ranges = "10.241.0.10-10.241.0.250"`, `ipv4.routes = "10.242.2.0/24,10.0.251.0/24"`), leaving all other legacy bridges untouched
+
+#### Scenario: Bridged uplink preserves pure-VPC isolation for OVN container IPs
+- **WHEN** an unmigrated legacy bridge or host LAN tries to connect directly to an OVN container IP (`10.0.1.x` or `10.0.251.x`) without an `incus_network_forward` or local OVN peer
+- **THEN** direct inbound routing is isolated by design, while outbound traffic from OVN containers SNATs via `ovn-uplink` and cross-site OVN-to-OVN traffic traverses OVN-IC with native source IPs
 
 ### Requirement: MTU-safe isolated OVN smoke-test network and remote peering
 Each site SHALL create an isolated `ovn-smoke` network (`type = "ovn"`) backed by `ovn-uplink` with `ipv4.nat = true` (so outbound internet SNATs to `ovn-uplink` while cross-site OVN-IC traffic keeps native source IPs) and explicit `bridge.mtu = "1360"`, and peer it remotely to `ovn-ic` so OVN-IC automatically creates a shared Transit Switch across both regions.
