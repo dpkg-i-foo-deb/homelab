@@ -46,26 +46,32 @@
 
 ## 6. Phase 6 — `torrent` (`co-axm1`, `10.0.4.0/24`)
 
-- [ ] 6.1 Reconcile any pre-existing OpenTofu drift on `torrent` before touching its bridge.
-- [ ] 6.2 Update `cube-server/networks/torrent.tofu` (`type = "ovn"`, `ipv4.nat = true`, `ipv6.address = "none"`, `bridge.mtu = "1360"`, `dns.nameservers = "10.0.2.5"`), append `10.0.4.0/24` to `cube-server/networks/ovn-uplink.tofu`, remove `security.port_isolation` and per-NIC `ipv6.address = "none"` from `cube-server/system-containers/torrent.tofu`, and add local peer `torrent ↔ dns` (plus `management` if needed) in `cube-server/ovn.tofu`.
-- [ ] 6.3 Cut over `co-axm1` `torrent` with zero `tofu destroy` (reattach `torrent` `10.0.4.10`), verify MTU `1360`, DNS, and outbound connectivity.
+- [x] 6.1 Reconcile any pre-existing OpenTofu drift on `torrent` before touching its bridge.
+- [x] 6.2 Update `cube-server/networks/torrent.tofu` (`type = "ovn"`, `ipv4.nat = true`, `ipv6.address = "none"`, `bridge.mtu = "1360"`, `dns.nameservers = "10.0.2.5"`), append `10.0.4.0/24` to `cube-server/networks/ovn-uplink.tofu`, remove `security.port_isolation` and per-NIC `ipv6.address = "none"` from `cube-server/system-containers/torrent.tofu`, and add local peer `torrent ↔ dns` (plus `management` if needed) in `cube-server/ovn.tofu`.
+- [x] 6.3 Cut over `co-axm1` `torrent` with zero `tofu destroy` (reattach `torrent` `10.0.4.10`), verify MTU `1360`, DNS, and outbound connectivity. *(Verified `2026-12-23`: `torrent` `10.0.4.10/24` `mtu 1360`, `dns-peer` and `management-peer` `CREATED`, `dig @10.0.2.5 baremetalcloud.org` returned `46.224.174.85`.)*
 
-## 7. Phase 7 (LAST) — `transit` (`de-fsn1` `10.0.252.0/24` First, Then `co-axm1` `10.0.6.0/24`)
+## High-Priority Tasks (Added `2026-12-23`)
 
-- [ ] 7.1 Confirm Phases 1–6 are completely verified and zero legacy cross-site workloads still depend on `vpn-gateway` bridge routing before starting `transit`.
-- [ ] 7.2 **(`de-fsn1` `transit`)** Update `vps-hetzner/networks/transit.tofu` (`type = "ovn"`, `ipv4.nat = true`, `ipv6.address = "none"`, `bridge.mtu = "1360"`, drop `ipv4.dhcp.routes`), append `10.0.252.0/24` to `vps-hetzner/networks/ovn-uplink.tofu`, apply Phase 0.2's verified binding for `51820–51823/udp` in `vpn-gateway.tofu`, and add local peer `transit ↔ management` plus remote peer `transit` (`ovn-ic-peer`) in `vps-hetzner/ovn.tofu`.
-- [ ] 7.3 Cut over `de-fsn1` `transit` with zero `tofu destroy` (reattach `vpn-gateway` `eth0` `10.0.252.20`, `mac_filtering` only), verify MTU `1360` and WireGuard `51820–51823/udp` handshakes.
-- [ ] 7.4 **(`co-axm1` `transit`)** Update `cube-server/networks/transit.tofu` (`type = "ovn"`, `ipv4.nat = true`, `ipv6.address = "none"`, `bridge.mtu = "1360"`, `dns.nameservers = "10.0.2.5"`), append `10.0.6.0/24` to `cube-server/networks/ovn-uplink.tofu`, add local peer `transit ↔ management` plus remote peer `transit` (`ovn-ic-peer`) in `cube-server/ovn.tofu`, cut over with zero `tofu destroy` (reattach `vpn-gateway` `eth0` `10.0.6.20`), and verify `ts-incus-ovn-ic-default-transit` + MTU `1360`.
+- [ ] **HP-1 [HIGH PRIORITY] Legacy bridge & NetworkManager cleanup + OVN coexistence audit:** Remove leftover resources and NetworkManager rules created to stop NetworkManager from interfering with legacy Linux bridges, and research/verify that NetworkManager will not interfere with OVN/OVS/Geneve interfaces (`ovn-uplink`, `br-int`, `ovn-*`, `veth*`, `wg-ovn`) over time (avoiding drift, flaps, MTU resets, or needing hypervisor reboots).
+- [ ] **HP-2 [HIGH PRIORITY] Expose `co-axm1` Caddy (`80`/`443`) to home LAN + update local Blocky DNS records:** Verify `192.168.8.10:80/443` are free on `co-axm1-hv-01`, add chained native `incus_network_forward` (`ovn-uplink` `192.168.8.10:80/443` → `10.240.0.242:80/443` → `10.0.5.10:80/443` TCP+UDP), and update `customDNS.mapping` in `ansible/playbooks/templates/blocky/config.yml.j2` (currently pointing to `co-axm1-proxy` `10.0.5.10`) to point to `192.168.8.10` (and re-run `dns.yml`).
+
+## 7. Phase 7 (LAST) — `transit` & `vpn-gateway` Retirement Decision (`de-fsn1` `10.0.252.0/24`, `co-axm1` `10.0.6.0/24`)
+
+> **Updated direction (`2026-12-23`):** Because `transit` and both `vpn-gateway` containers primarily existed to mesh legacy bridges via WireGuard tunnels (`wg_proxy`, `wg_mon`, `wg_mgmt`, `wg_admin`), evaluate **decommissioning `transit` and both `vpn-gateway` containers** (keeping Headscale `vpn` on `trusted`) instead of migrating them onto OVN — after confirming any remaining remote admin/client access (`wg_admin` `10.0.203.x`) has a replacement (e.g., Headscale).
+
+- [ ] 7.1 Confirm Phases 1–6 are completely verified, resolve **HP-1** and **HP-2**, and decide: **decommission** `transit` + `vpn-gateway` vs. **migrate** `transit` onto OVN (confirming `wg_admin` / `wg_mgmt` / `51820–51823/udp` consumer status first).
+- [ ] 7.2 **(`de-fsn1` `transit`)** Either decommission `vpn-gateway` + `transit` (removing `51820–51823/udp` proxy bindings and `hosts.yaml` entry) OR update `vps-hetzner/networks/transit.tofu` (`type = "ovn"`, `ipv4.nat = true`, `ipv6.address = "none"`, `bridge.mtu = "1360"`, drop `ipv4.dhcp.routes`), append `10.0.252.0/24` to `vps-hetzner/networks/ovn-uplink.tofu`, replace `51820–51823/udp` with chained native `incus_network_forward`, and add peers.
+- [ ] 7.3 **(`co-axm1` `transit`)** Either decommission `vpn-gateway` + `transit` OR migrate `cube-server/networks/transit.tofu` (`type = "ovn"`, `ipv4.nat = true`, `ipv6.address = "none"`, `bridge.mtu = "1360"`, `dns.nameservers = "10.0.2.5"`), append `10.0.6.0/24` to `cube-server/networks/ovn-uplink.tofu`, and add peers (`transit ↔ management`, remote `transit`).
 
 ## 8. Final Fleet Verification & Cleanup
 
 - [ ] 8.1 Run `rg -n 'security\.port_isolation' infra/` and `rg -n '"ipv6\.address"' infra/environments/*/system-containers/ infra/environments/*/default/system-containers/` and confirm **0 matches** remain.
-- [ ] 8.2 Confirm `wireguard_underlay.yml --tags verify` and `ovn_ic.yml --tags verify` pass, `ansible all -m ping --ask-vault-pass` returns **`20/20` `SUCCESS`**, all Caddy endpoints respond, and cross-site `ping -M do -s 1332` passes with `0%` loss.
-- [ ] 8.3 Confirm `tofu plan` reports zero drift on both `cube-server` and `vps-hetzner`, and remove disposable `ovn-test-co` / `ovn-test-de` containers when no longer needed.
+- [ ] 8.2 Confirm `wireguard_underlay.yml --tags verify` and `ovn_ic.yml --tags verify` pass, `ansible all -m ping --ask-vault-pass` returns **`SUCCESS` for all active inventory hosts** (`20/20` if `vpn-gateway` kept, `18/18` if retired), all Caddy endpoints respond, and cross-site `ping -M do -s 1332` passes with `0%` loss.
+- [ ] 8.3 Remove temporary `incus_network_forward.dns_homelab_legacy` (`10.240.0.241`) once no legacy bridges remain, confirm `tofu plan` reports zero drift on both `cube-server` and `vps-hetzner`, and remove disposable `ovn-test-co` / `ovn-test-de` containers when no longer needed.
 
 ## Workflow follow-up
 
-- Propose a dedicated follow-up OpenSpec change for **distributed Incus OVN Network ACLs** replacing the removed `security.port_isolation` flags (recommended immediately after Phase 5 or Phase 8).
+- Propose a dedicated follow-up OpenSpec change for **distributed Incus OVN Network ACLs** replacing the removed `security.port_isolation` flags.
 - Propose a future OpenSpec change to **enforce Blocky DNS usage on `de-fsn1` (`vps-hetzner`) instances** (`dns.nameservers` pointing to Blocky rather than external defaults).
 - Propose a future OpenSpec change to **migrate container databases to a single highly available, distributed datastore** spanning `co-axm1` and `de-fsn1`.
 - Archive `linux-bridge-2-ovn` once Phase 8 passes.
