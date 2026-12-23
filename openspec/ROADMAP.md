@@ -11,6 +11,7 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
 
 ## High Priority
 
+- [ ] **Hypervisor OOB audit, universal Ethernet/USB DHCP resilience & `powertop` fix** — physical forensic audit of `co-axm1-hv-01`'s `RX: 0` outage after `GL-MT6000` reboot, permanent root-cause fix in `roles/incus_server/`, universal auto-DHCP (infinite retry + link-local fallback) on every physical Ethernet and USB network/tethering interface (without affecting OVN/OVS/`wg-ovn`), NIC/USB runtime-PM protection, and full fault-injection/reboot tests. *(In proposal: `openspec/changes/hypervisor-oob-dhcp-resilience`)*
 - [x] **Expose `co-axm1` Caddy (`80`/`443`) to the home LAN** — add chained native `incus_network_forward` rules (`192.168.8.10:80/443` → `10.240.0.242:80/443` → `10.0.5.10:80/443`, TCP+UDP) and update `customDNS.mapping` in `ansible/playbooks/templates/blocky/config.yml.j2` (split-horizon: `dns-home`/`dns-vpn` → `192.168.8.10`, `dns-lab` → `10.0.5.10`). *(Completed in [`2026-12-23-expose-co-axm1-caddy-lan`](changes/archive/2026-12-23-expose-co-axm1-caddy-lan/tasks.md).)*
 
 ## Networking, DNS & OVN
