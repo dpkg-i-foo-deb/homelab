@@ -22,7 +22,7 @@ Every NetworkManager-managed hypervisor (and any future managed host running Net
 
 #### Scenario: Primary uplink keeps the default route while USB rescue adapters use fallback metric 600
 - **WHEN** a hypervisor declares `incus_oob_primary_interfaces` (e.g., `[enp4s0]` on `co-axm1-hv-01`) and a USB-to-Ethernet adapter or tethered phone is attached
-- **THEN** `[connection-ethernet-oob-primary]` precedes `[connection-ethernet-oob-resilience]` in `80-oob-dhcp-resilience.conf`, pinning the primary uplink to `ipv4.route-metric=100` while secondary/USB Ethernet inherits `ipv4.route-metric=600` so rescue interfaces never hijack the default route
+- **THEN** the role sets `ipv4.route-metric=100` on each declared primary uplink's active NetworkManager profile (applied with `nmcli device reapply`, no link drop) while secondary/USB Ethernet inherits fallback `600` from `80-oob-dhcp-resilience.conf` so rescue interfaces never hijack the default route
 
 #### Scenario: USB Ethernet dongles and phone USB tethering act as automatic last-resort rescue paths
 - **WHEN** a USB-to-Ethernet adapter or a USB-tethered phone (`cdc_ether`, `rndis_host`, `cdc_ncm`, `r8152`, `ax88179_178a`, or `ipheth`) is plugged into a managed hypervisor
