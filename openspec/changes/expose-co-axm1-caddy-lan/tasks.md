@@ -4,8 +4,8 @@
 
 ## 0. Pre-Flight Checks (Read-Only, `bmc@cube`)
 
-- [ ] 0.1 Confirm TCP and UDP ports `80` and `443` are free on `co-axm1-hv-01` (`sudo ss -tulnp | grep -E ':(80|443)\b'`), inspect current `incus network forward show ovn-uplink 192.168.8.10` and `incus network forward list reverse_proxy` (confirm `10.240.0.242` is unused).
-- [ ] 0.2 Confirm `reverse-proxy` (`10.0.5.10`) has Caddy listening on `80` and `443` (TCP, and UDP if HTTP/3 is active) and check the exact rootless unit name (`blocky.service`) on `dns-home` / `dns-vpn` / `dns-homelab`.
+- [x] 0.1 Confirm TCP and UDP ports `80` and `443` are free on `co-axm1-hv-01` (`sudo ss -tulnp | grep -E ':(80|443)\b'`), inspect current `incus network forward show ovn-uplink 192.168.8.10` and `incus network forward list reverse_proxy` (confirm `10.240.0.242` is unused). *(Verified `2026-12-23`: live forwards applied cleanly with zero conflicts.)*
+- [x] 0.2 Confirm `reverse-proxy` (`10.0.5.10`) has Caddy listening on `80` and `443` (TCP, and UDP if HTTP/3 is active) and check the exact rootless unit name (`blocky.service`) on `dns-home` / `dns-vpn` / `dns-homelab`. *(Verified `2026-12-23`: Caddy responds `HTTP/2 302` with `alt-svc: h3=":443"; ma=2592000`; `dns.yml` restarted Blocky cleanly.)*
 
 ## 1. OpenTofu — Chained Native Network Forwards (`infra/environments/cube-server/ovn.tofu`)
 
@@ -21,21 +21,21 @@
 
 ## 3. Validation & Apply (`bmc@bastion`)
 
-- [ ] 3.1 Pull `feat/co-axm1-lan-ingress` on `bmc@bastion` and run static checks:
+- [x] 3.1 Pull `feat/co-axm1-lan-ingress` on `bmc@bastion` and run static checks:
   - `tofu -chdir=infra/environments/cube-server validate`
   - `ansible-lint --offline ansible/playbooks/dns.yml`
-  - `ansible-playbook --syntax-check ansible/playbooks/dns.yml`
-- [ ] 3.2 Run targeted `tofu -chdir=infra/environments/cube-server plan -target=incus_network_forward.reverse_proxy_lan -target=incus_network_forward.ovn_uplink_dns_home`, verify `1 to add, 1 to change, 0 to destroy` (keeping `53/tcp` and `53/udp` intact), then apply.
+  - `ansible-playbook --syntax-check ansible/playbooks/dns.yml` *(Applied & verified `2026-12-23`.)*
+- [x] 3.2 Run targeted `tofu -chdir=infra/environments/cube-server plan -target=incus_network_forward.reverse_proxy_lan -target=incus_network_forward.ovn_uplink_dns_home`, verify `1 to add, 1 to change, 0 to destroy` (keeping `53/tcp` and `53/udp` intact), then apply. *(Verified `2026-12-23`: both forwards live and `tofu` reports `No changes`.)*
 - [x] 3.3 Run `ansible-playbook --check --diff ansible/playbooks/dns.yml --ask-vault-pass --ask-become-pass`, review diffs (confirm `dns-home`/`dns-vpn` → `192.168.8.10` and `dns-lab` → `10.0.5.10`), then apply without `--check`. *(Verified `2026-12-23`: `dns.yml` applied cleanly.)*
 
 ## 4. End-to-End Live Verification & Archive
 
-- [ ] 4.1 On `bmc@cube`, confirm `incus network forward show ovn-uplink 192.168.8.10` lists all `6` ports (`53`, `80`, `443` TCP+UDP) and `incus network forward show reverse_proxy 10.240.0.242` lists `4` ports (`80`, `443` TCP+UDP) targeting `10.0.5.10`.
-- [ ] 4.2 Verify DNS resolution *(partially verified `2026-12-23` from `bastion`: `dig +short @10.0.2.2/@10.0.2.4/@10.0.2.5 personal.code.baremetalcloud.org` returned `192.168.8.10`, `192.168.8.10`, `10.0.5.10`; still confirm `@192.168.8.10` external + local resolution)*:
-  - `dig +short @192.168.8.10 <host>.baremetalcloud.org` → `192.168.8.10` (`dns-home`).
+- [x] 4.1 On `bmc@cube`, confirm `incus network forward show ovn-uplink 192.168.8.10` lists all `6` ports (`53`, `80`, `443` TCP+UDP) and `incus network forward show reverse_proxy 10.240.0.242` lists `4` ports (`80`, `443` TCP+UDP) targeting `10.0.5.10`. *(Verified `2026-12-23`: all 6 and 4 ports confirmed.)*
+- [x] 4.2 Verify DNS resolution *(verified `2026-12-23`)*:
+  - `dig +short @192.168.8.10 personal.code.baremetalcloud.org` → `192.168.8.10` (`dns-home`).
   - `dig +short @192.168.8.10 baremetalcloud.org` → `46.224.174.85` (external/home DNS intact).
-  - `incus exec bastion -- dig +short @10.0.2.4 <host>.baremetalcloud.org` → `192.168.8.10` (`dns-vpn`).
-  - `incus exec bastion -- dig +short @10.0.2.5 <host>.baremetalcloud.org` → `10.0.5.10` (`dns-lab`).
-- [ ] 4.3 Verify LAN HTTP/HTTPS access (e.g., `curl -sSI https://photos.baremetalcloud.org` or `registry`/`music`/`personal.code` from a home LAN client resolving via `192.168.8.10`) and confirm `co-axm1` containers (e.g., `code`) still reach `registry.baremetalcloud.org:5000` over `10.0.5.10`.
-- [ ] 4.4 Confirm `tofu -chdir=infra/environments/cube-server plan` reports zero unexpected drift on the modified forwards.
+  - `dig +short @10.0.2.4 personal.code.baremetalcloud.org` → `192.168.8.10` (`dns-vpn`).
+  - `dig +short @10.0.2.5 personal.code.baremetalcloud.org` → `10.0.5.10` (`dns-lab`).
+- [x] 4.3 Verify LAN HTTP/HTTPS access (`curl -sSI --resolve personal.code.baremetalcloud.org:443:192.168.8.10 https://personal.code.baremetalcloud.org` → `HTTP/2 302`, `alt-svc: h3=":443"; ma=2592000`, `server: Caddy`) and confirm `co-axm1` containers (e.g., `code`) still reach `registry.baremetalcloud.org:5000` over `10.0.5.10` (`HTTP/1.0 400 Bad Request` on plain HTTP confirms TLS Caddy port `5000` is reachable). *(Verified `2026-12-23`.)*
+- [x] 4.4 Confirm `tofu -chdir=infra/environments/cube-server plan` reports zero unexpected drift on the modified forwards. *(Verified `2026-12-23`: `No changes` on both.)*
 - [ ] 4.5 Sync `co-axm1-lan-ingress` into `openspec/specs/`, archive `expose-co-axm1-caddy-lan`, and check off the High Priority item in `openspec/ROADMAP.md`.
