@@ -1,0 +1,10 @@
+# Managed by Ansible (dpkg_i_foo_deb.homelab.wireguard_underlay).
+# Do not edit manually; changes will be overwritten.
+#
+# Keep NetworkManager away from wg-quick-managed WireGuard interfaces so it
+# never resets routes, MTU, or DNS state. Uses a named [device-*] section so
+# distro [keyfile] rules are never clobbered.
+
+[device-wireguard-wg-quick]
+match-device=interface-name:{{ wg_interface }};type:wireguard
+managed=0

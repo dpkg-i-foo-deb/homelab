@@ -1,0 +1,62 @@
+# Homelab OpenSpec Roadmap
+
+Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tasks for this repository.
+
+> **How to use this file:**
+> - Historical completed work lives in `openspec/changes/archive/`; living requirements live in `openspec/specs/`.
+> - When starting a task below, create a feature branch, run `/openspec-propose` to write its planning artifacts, and update its status here when archived.
+> - Do not duplicate completed tasks — e.g., legacy bridge/WireGuard/NetworkManager cleanup and OVN coexistence hardening were completed in [`2026-12-23-network-cleanup-and-nm-hardening`](changes/archive/2026-12-23-network-cleanup-and-nm-hardening/tasks.md).
+
+---
+
+## High Priority
+
+- [ ] **Expose `co-axm1` Caddy (`80`/`443`) to the home LAN** — add chained native `incus_network_forward` rules (`192.168.8.10:80/443` → `10.240.0.242:80/443` → `10.0.5.10:80/443`, TCP+UDP) and update the 5 `customDNS.mapping` entries in `ansible/playbooks/templates/blocky/config.yml.j2` to `192.168.8.10`. *(Origin: `linux-bridge-2-ovn`)*
+
+## Networking, DNS & OVN
+
+- [ ] **Distributed Incus OVN Network ACLs** — design and deploy stateful micro-segmentation across `co-axm1` and `de-fsn1`, replacing the removed `security.port_isolation` flags and legacy `cube-server/acls/` module. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Enforce Blocky DNS usage on `de-fsn1` (`vps-hetzner`) instances** — configure `dns.nameservers` to point to Blocky rather than external defaults. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Re-create the rescue WireGuard VPN properly** — design a clean, declarative replacement for the retired `vpn-gateway` `wg_admin` and untracked `wg_rescue` tunnels. *(Origin: `linux-bridge-2-ovn`, `network-cleanup-and-nm-hardening`)*
+- [ ] **Integrate the GL.iNet router (`192.168.8.1`)** — make it reachable from Termix, manageable via Ansible (avoiding manual LuCI-only edits), and attached to the rescue WireGuard VPN. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Rename `co-axm1` `reverse_proxy` network to `dmz`** — match `de-fsn1` (`vps-hetzner`) naming, simplify cross-site OVN-IC peering onto the standard `ovn-ic` integration, and retire the `ovn-ic-peer` workaround. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Renumber/migrate networks to a clearer subnet allocation scheme** — replace confusing `2xx` ranges (such as `10.0.251.0/24`–`10.0.254.0/24` and `10.24x.0.0/24`) with a cleaner scheme across both sites. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Add local DNS resolution in Blocky for canonical server hostnames** — resolve `<hostname>.baremetalcloud.org` entries matching the naming schema. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Fix stale DNS server IP in `ansible/playbooks/torrent.yml:35`** — update `dns: ['10.0.2.3']` to `10.0.2.5`. *(Origin: `network-cleanup-and-nm-hardening`)*
+
+## Security, Access & Environments
+
+- [ ] **Refactor Incus projects (`production`, `research-and-development`, `testing`)** — migrate live instances from `default` into `production`, create `research-and-development` for disposable experimentation/breakage, and create `testing` as a full mirror of the homelab for pre-production validation. Enforce strict AI-agent access boundaries:
+  - **`production`**: zero direct agent access (changes arrive strictly via Ansible and OpenTofu; nothing manual allowed).
+  - **`research-and-development`**: full unrestricted agent access with permissions explicitly provisioned.
+  - **`testing`**: read-only agent access. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Security audit & credential rotation** — analyze and rotate Incus TLS certificates, Ansible Vault passwords, and automation/CI-pipeline SSH keys and secrets. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Harden the Ansible automation user** — ensure passwordless `sudo` while enforcing that only the exact SSH public keys declared in the repository are authorized (`exclusive`). *(Origin: `linux-bridge-2-ovn`)*
+
+## Ansible, Automation & Cleanup
+
+- [ ] **Epic unified `ansible/playbooks/site.yml` playbook** — consolidate all role-based playbooks (including `wireguard_underlay.yml`, `ovn_ic.yml`, `base.yml`, `hypervisor.yml`, and all service playbooks) into a cohesive, idempotent, end-to-end `site.yml`. *(Origin: `network-cleanup-and-nm-hardening`)*
+- [ ] **Silence Ansible interpreter/deprecation warnings fleet-wide** — pin `interpreter_python` across inventory/`ansible.cfg` and eliminate recurring `discovered_interpreter_python` and callback deprecation warnings (e.g., `oneline` in ansible-core 2.23). *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Remove disposable `ovn-test` containers** — delete `ovn-test-co` (`co-axm1-hv-01`) and `ovn-test-de` (`de-fsn1-hv-01`), plus `ovn-smoke` if no longer needed for smoke testing. *(Origin: `linux-bridge-2-ovn`)*
+
+## OS, Performance & Observability
+
+- [ ] **Apply canonical hostname naming schema across every server** — set hostnames to match the naming schema and adjust bash prompts accordingly. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Trim systemd services in system containers** — audit running units, disable/remove unnecessary services, and update cloud-init templates accordingly. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Review and optimize `tmpfs` mounts in system containers** — move ephemeral/disposable mountpoints to RAM (`tmpfs`) to improve performance safely. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Enable ZRAM on both hypervisors** (`co-axm1-hv-01`, `de-fsn1-hv-01`) with safe, conservative defaults. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Evaluate `powertop` & low-power tuning on `co-axm1-hv-01`** — check whether `powertop` (`ansible/playbooks/hypervisor.yml`) is actually needed and apply safe low-power adjustments without risking NIC drops on `enp4s0`. *(Origin: `network-cleanup-and-nm-hardening`)*
+- [ ] **Ensure `journalctl` captures logs from containers** — establish consistent container → journald forwarding and retention. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Re-deploy Grafana plus tracing and logging** — restore full observability stack on the homelab. *(Origin: `linux-bridge-2-ovn`)*
+
+## Applications & Storage
+
+- [ ] **Migrate container databases to a single HA distributed datastore** — consolidate databases across `co-axm1` and `de-fsn1`. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Migrate the current note management service (Trilium)** — evaluate and migrate to a better replacement. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Review and improve Zot registry deployment** — persist Podman credentials in system containers and configure automated updates for containers tracking the `latest` tag. *(Origin: `linux-bridge-2-ovn`)*
+
+---
+
+## Retained Architectural Notes
+
+- **`br_netfilter` (keep):** Likely required for MAC filtering — keep `br_netfilter` loaded in `incus_server/tasks/modprobe.yml` (verify `bridge-nf-call-*` sysctl state only; do not remove). *(Origin: `network-cleanup-and-nm-hardening`)*

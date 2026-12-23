@@ -98,6 +98,32 @@
   no_log: true
   notify: Sync WireGuard underlay configuration
 
+- name: Gather service facts to detect NetworkManager
+  ansible.builtin.service_facts:
+
+- name: Record whether NetworkManager is active
+  ansible.builtin.set_fact:
+    wg_nm_active: >-
+      {{
+        'NetworkManager.service' in ansible_facts.services and
+        ansible_facts.services['NetworkManager.service'].state == 'running'
+      }}
+
+- name: Deploy NetworkManager unmanaged-device policy for WireGuard
+  become: true
+  ansible.builtin.template:
+    src: 90-wireguard-unmanaged.conf.j2
+    dest: "{{ wg_nm_dropin_path }}"
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Reload NetworkManager configuration for WireGuard
+  when: wg_nm_active | bool
+
+- name: Flush handlers before starting or checking WireGuard
+  ansible.builtin.meta: flush_handlers
+  when: wg_nm_active | bool
+
 - name: Ensure WireGuard underlay service is enabled and started
   become: true
   ansible.builtin.systemd_service:
@@ -105,6 +131,42 @@
     state: started
     enabled: true
   when: not ansible_check_mode
+
+- name: Check current NetworkManager state for WireGuard interface
+  become: true
+  ansible.builtin.command:
+    argv:
+      - nmcli
+      - -t
+      - -f
+      - DEVICE,STATE
+      - device
+      - status
+  register: wg_nm_device_status
+  changed_when: false
+  check_mode: false
+  when:
+    - wg_nm_active | bool
+    - not ansible_check_mode
+
+- name: Release externally-assumed WireGuard interface in NetworkManager
+  become: true
+  ansible.builtin.command:
+    argv:
+      - nmcli
+      - device
+      - set
+      - "{{ wg_interface }}"
+      - managed
+      - 'no'
+  changed_when: true
+  when:
+    - wg_nm_active | bool
+    - not ansible_check_mode
+    - >-
+      (wg_nm_device_status.stdout_lines | default([])
+       | select('match', '^' ~ (wg_interface | regex_escape) ~ ':(?!unmanaged$).*')
+       | list | length) > 0
 
 - name: Configure loose reverse-path filtering on WireGuard interface
   become: true

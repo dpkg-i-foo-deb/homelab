@@ -18,3 +18,9 @@
     podman_login_user: '{{ homelab_registry_user }}'
     podman_login_pass: '{{ homelab_registry_pass }}'
     podman_user: '{{ container_user }}'
+
+- name: Verify container baseline network hygiene
+  ansible.builtin.import_tasks: verify.yml
+  tags:
+    - verify
+  when: not ansible_check_mode

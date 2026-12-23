@@ -7,3 +7,4 @@ wg_keepalive: 25
 wg_hub_host: de-fsn1-hv-01
 wg_group_name: wireguard_underlay
 wg_sysctl_file: /etc/sysctl.d/90-wireguard-underlay.conf
+wg_nm_dropin_path: /etc/NetworkManager/conf.d/90-wireguard-unmanaged.conf

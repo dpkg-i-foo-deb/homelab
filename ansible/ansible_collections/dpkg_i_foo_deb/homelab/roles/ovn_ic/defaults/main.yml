@@ -32,3 +32,14 @@ ovn_ic_db_units:
   - ovn-ic-db
   - ovn-ovsdb-server-ic-nb
   - ovn-ovsdb-server-ic-sb
+ovn_ic_nm_dropin_path: /etc/NetworkManager/conf.d/90-incus-ovn-unmanaged.conf
+ovn_ic_nm_legacy_dropins:
+  - /etc/NetworkManager/conf.d/99-incus-ignore.conf
+ovn_ic_nm_release_devices:
+  - ovn-uplink
+ovn_ic_forbidden_route_prefixes:
+  - 10.0.6.0/24
+  - 10.0.252.0/24
+  - 10.0.200.0/22
+  - 10.0.202.0/24
+  - 10.0.203.0/24
