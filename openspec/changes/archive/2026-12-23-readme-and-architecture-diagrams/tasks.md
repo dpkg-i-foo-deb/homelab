@@ -25,5 +25,5 @@
 
 - [x] 3.1 Verify all relative Markdown links exist, confirm zero secrets or decrypted vault values appear, and confirm zero retired components are depicted as active.
 - [x] 3.2 Validate every fenced ` ```mermaid ` block for GitHub-safe syntax (quoted special-character labels, no HTML tags, theme-neutral styling; run an optional one-off Mermaid parse check if available without adding repo dependencies).
-- [ ] 3.3 Push `feat/readme-architecture-diagrams`, review rendered Mermaid diagrams directly on GitHub (light and dark themes), and fix any visual spacing or syntax issues spotted.
-- [ ] 3.4 Sync `repo-documentation-and-diagrams` into `openspec/specs/`, archive `readme-and-architecture-diagrams`, and check off the High Priority item in `openspec/ROADMAP.md`.
+- [x] 3.3 Push `feat/readme-architecture-diagrams`, review rendered Mermaid diagrams directly on GitHub (light and dark themes), and fix any visual spacing or syntax issues spotted. *(Approved by user `2026-12-23`.)*
+- [x] 3.4 Sync `repo-documentation-and-diagrams` into `openspec/specs/`, archive `readme-and-architecture-diagrams`, and check off the High Priority item in `openspec/ROADMAP.md`.
