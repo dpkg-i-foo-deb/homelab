@@ -98,6 +98,19 @@ Before detaching `dmz` (Phase 2a) or `transit` (Phase 7a), verify on `de-fsn1-hv
 ### 5. `security.port_isolation` Removal vs. Follow-Up ACL Change
 Removing `security.port_isolation` removes same-bridge L2 container-to-container isolation on `dns`, `trusted`, and `reverse_proxy`/`dmz` temporarily until the follow-up **distributed Incus OVN Network ACLs** change is applied. Anti-spoofing (`security.mac_filtering`, `security.ipv4_filtering`, `security.ipv6_filtering`) remains enforced natively by OVN on every workload NIC. Keep the gap window short by proposing the ACL change right after (or alongside) Phase 5.
 
+### 6. External & Legacy DNS Ingress Continuity (`co-axm1` `dns` Phase 4)
+Moving `dns` (`10.0.2.0/24`) onto OVN isolates it under Option B pure-VPC isolation, which affects **two critical non-OVN DNS consumers**:
+1. **Home LAN / GL.iNet router** (`Manual DNS: 10.0.2.2#53`, applied to LAN and router VPN tunnels) → cannot reach `10.0.2.2` directly after cutover.
+2. **Unmigrated legacy bridges during Phases 4–7** (`trusted` `10.0.0.0/24`, `torrent` `10.0.4.0/24`, `transit` `10.0.6.0/24`) → all configure `dns.nameservers = "10.0.2.5"`. *(Note: `ansible/playbooks/torrent.yml` also has a stale reference to `10.0.2.3` to double-check in Phase 6.)*
+
+**Solution (reuses the verified `de-fsn1` `dmz` pattern):**
+- **`incus_network_forward` `dns_home` (`10.240.0.240` → `10.0.2.2:53` TCP+UDP)** paired with persistent `table inet ovn_ingress` DNAT on `co-axm1-hv-01` (`192.168.8.10:53` TCP+UDP → `10.240.0.240:53`, **and** optional `ip daddr 10.0.2.2` DNAT while transitioning the GL.iNet router from `10.0.2.2#53` to `192.168.8.10#53`).
+  - Pre-flight check on `co-axm1-hv-01`: verify nothing on the host already binds port `53` (`ss -tulnp | grep ':53 '`).
+  - Safety net: add a temporary fallback DNS (`1.1.1.1`) as DNS Server 2 on the GL.iNet router during the brief cutover, then remove it once `192.168.8.10#53` is verified.
+- **Temporary `incus_network_forward` `dns_homelab_legacy` (`10.240.0.241` → `10.0.2.5:53` TCP+UDP)** paired with a temporary `inet ovn_ingress` DNAT rule for `iifname { "trusted", "torrent", "transit" }` targeting `10.0.2.5:53` → `10.240.0.241:53` so unmigrated legacy bridges keep DNS resolution during Phases 4–7. Remove the temporary legacy DNAT rule (and optional forward) once `trusted`, `torrent`, and `transit` migrate onto OVN and peer locally with `dns`.
+- **Mutual local OVN peers:** `dns ↔ management`, `dns ↔ reverse_proxy`, `dns ↔ monitoring`, `dns ↔ untrusted` (so migrated OVN networks query `10.0.2.5` natively without NAT).
+- **Also verify before cutover:** whether any external/WireGuard client queries `dns-vpn` (`10.0.2.4:53`) directly from outside OVN (if so, add a matching forward `10.240.0.242` → `10.0.2.4:53`).
+
 ## Risks / Trade-offs
 
 - **[Risk] `tofu destroy` cascade on shared networks (`trusted`, `dns`)** → Mitigation: Always `tofu state rm` + `incus network delete` + verify `0 to destroy` in `tofu plan`.

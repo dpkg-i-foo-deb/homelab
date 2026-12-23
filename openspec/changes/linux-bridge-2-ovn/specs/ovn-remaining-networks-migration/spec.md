@@ -47,11 +47,22 @@ Every migrated workload container NIC SHALL remove `security.port_isolation` (un
 - **THEN** `security.port_isolation` is absent from all 14 NICs (9 `co-axm1`, 5 `de-fsn1`), per-NIC `ipv6.address = "none"` is absent from all 9 `co-axm1` NICs, and distributed Incus OVN Network ACLs remain deferred to a separate follow-up change
 
 ### Requirement: Public proxy device continuity and port preservation
-Public-facing host port bindings on `de-fsn1-hv-01` (`80/tcp`, `80/udp`, `443/tcp`, `443/udp` for `reverse-proxy`, and `51820–51823/udp` for `vpn-gateway`) SHALL be verified for `nic_ovn` compatibility and preserved without changing or conflicting with existing host ports.
+Public-facing host port bindings on `de-fsn1-hv-01` (`80/tcp`, `80/udp`, `443/tcp`, `443/udp` for `reverse-proxy`, and `51820–51823/udp` for `vpn-gateway`) SHALL be migrated to `incus_network_forward` + host `inet ovn_ingress` `nftables` DNAT (preserving real client IPs on TCP and UDP) without changing or conflicting with existing host ports.
 
 #### Scenario: Public ingress and WireGuard ports remain functional on OVN
 - **WHEN** `de-fsn1` `dmz` (`reverse-proxy`) and `transit` (`vpn-gateway`) migrate onto OVN
-- **THEN** HTTP/HTTPS ingress on `46.224.174.85:80/443` (TCP+UDP) and WireGuard listeners on `51820–51823/udp` remain reachable via verified `proxy` or `incus_network_forward` bindings
+- **THEN** HTTP/HTTPS ingress on `46.224.174.85:80/443` (TCP+UDP) and WireGuard listeners on `51820–51823/udp` remain reachable via `incus_network_forward` + host `nftables` DNAT
+
+### Requirement: Home LAN and legacy bridge DNS continuity on co-axm1
+Moving `co-axm1` `dns` (`10.0.2.0/24`) onto OVN SHALL preserve uninterrupted DNS resolution for both the GL.iNet home router (`10.0.2.2#53`, LAN and VPN tunnels) and unmigrated legacy bridges referencing `10.0.2.5:53` (`trusted`, `torrent`, `transit`).
+
+#### Scenario: GL.iNet router resolves home DNS via network forward and host DNAT
+- **WHEN** `dns` is migrated onto OVN on `co-axm1-hv-01`
+- **THEN** `incus_network_forward` (`10.240.0.240` → `10.0.2.2:53` TCP+UDP) paired with `inet ovn_ingress` DNAT on `192.168.8.10:53` (and optional transition DNAT for `10.0.2.2:53`) serves LAN DNS queries without exposing the rest of `10.0.2.0/24`
+
+#### Scenario: Unmigrated legacy bridges keep resolving 10.0.2.5 during Phases 4–7
+- **WHEN** `dns` moves to OVN while `trusted`, `torrent`, and `transit` remain legacy bridges
+- **THEN** a temporary `incus_network_forward` (`10.240.0.241` → `10.0.2.5:53` TCP+UDP) + `inet ovn_ingress` DNAT scoped to `iifname { "trusted", "torrent", "transit" }` keeps legacy DNS working until those bridges migrate and peer locally with `dns`
 
 ### Requirement: End-to-end fleet and fabric verification after migration
 After all remaining networks migrate onto OVN, both sites SHALL pass read-only fabric verification and full fleet connectivity checks.
