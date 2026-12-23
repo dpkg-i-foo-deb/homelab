@@ -45,4 +45,4 @@ tofu -chdir=infra/environments/vps-hetzner validate
 ```
 
 ## Change Workflow
-For multi-step architectural changes (e.g., migrations, networking redesigns), plan first in plain Markdown specs (e.g., `openspec/`) before editing production configs or playbooks.
+For multi-step architectural changes (e.g., migrations, networking redesigns), plan first in plain Markdown specs (e.g., `openspec/`) before editing production configs or playbooks. Track pending future proposals and follow-up tasks in `openspec/ROADMAP.md`.
