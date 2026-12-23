@@ -12,8 +12,8 @@
 - [x] 0.3 Audit Zot's live `/blobs` disk usage, current image/tag inventory, and check whether any external LAN/VPN/script consumer outside the repo still hits `registry.baremetalcloud.org:5000` *(6.2G total on 40G volume: 3.5G `_trivy`, ~2.7G actual image blobs — fits comfortably on `de-fsn1` with 68G free on `/dev/sda1` + 50G `/dev/sdb`)*.
 - [x] 0.4 Verify Zot's `storage.retention` (`pulledWithin`/`pushedWithin` `720h` AND/OR semantics) against official Zot docs and test `dryRun: true` if changing policy *(verified: logical OR — tags kept if pulled OR pushed within 720h; current policy accepted)*.
 - [x] 0.5 Check upstream rate limits/auth requirements for `ghcr.io` and `lscr.io` in Zot `sync` config (currently anonymous; DockerHub & Quay authenticated) *(verified: no hard pull quota like Docker Hub; anonymous OK, `lscr.io` remaps to `ghcr.io` org token bucket — stagger updates away from `:00`)*.
-- [ ] 0.6 Check whether Woodpecker CI (`co-axm1-ci` agent) requires auth credentials or pulls `ansible-woodpecker:latest` via `auth.json` / Woodpecker secrets during the `:5000` → `:443` switch.
-- [ ] 0.7 Check whether any container runs Podman as `root` or un-elevated `ansible` user (confirming whether `auth.json` is needed beyond `bmc`).
+- [x] 0.6 Check whether Woodpecker CI (`co-axm1-ci` agent) requires auth credentials or pulls `ansible-woodpecker:latest` via `auth.json` / Woodpecker secrets during the `:5000` → `:443` switch *(verified in `automation.yml`: `woodpecker-agent` runs as `bmc` over `/run/user/<uid>/podman/podman.sock` with `WOODPECKER_BACKEND: docker`, so Podman uses `bmc`'s persistent `~/.config/containers/auth.json` — no separate Woodpecker secret required for step images)*.
+- [x] 0.7 Check whether any container runs Podman as `root` or un-elevated `ansible` user (confirming whether `auth.json` is needed beyond `bmc`) *(verified across `ansible/playbooks/`: zero `podman`/`quadlet_service` tasks run as `root` or `ansible` — all run as `container_user` `bmc`)*.
 
 ## 1. Persistent Podman Credentials (`roles/podman/`)
 
@@ -63,7 +63,7 @@
 
 - [x] 6.1 Evaluate `0.3` `/blobs` size and growth rate against `de-fsn1-hv-01` available disk space (confirm headroom for mirrored blobs + `storage.gc` / `retention`) *(approved: 6.2G total / ~2.7G image blobs vs 68G free on `/dev/sda1` + 50G `/dev/sdb`)*.
 - [x] 6.2 Provision the `de-fsn1` Zot Incus container and storage volumes via OpenTofu (`infra/environments/vps-hetzner/default/system-containers/registry.tofu`), using non-overlapping subnets and keeping Zot on `trusted` (`10.0.254.13`).
-- [ ] 6.3 Add `de-fsn1-reg` to Ansible inventory (`registry_servers`) with its own encrypted `host_vars/de-fsn1-reg/vault.yml` *(inventory + `vault.yml.example` done; encrypted `vault.yml` creation on bastion pending)*.
+- [x] 6.3 Add `de-fsn1-reg` to Ansible inventory (`registry_servers`) with its own encrypted `host_vars/de-fsn1-reg/vault.yml` *(pushed in `2fb3a01` and updated with peer sync credentials in `793d36d`)*.
 - [x] 6.4 Configure peer-to-peer Zot `sync` between `co-axm1-reg` and `de-fsn1-reg` (using `onDemand: true` + `15m` poll for custom repos, avoiding pull loops) and route each AZ's local Caddy to its local Zot first with automatic failover (`lb_policy first`) to the peer AZ.
 - [ ] 6.5 Verify active-active replication (push to `co-axm1-reg` → pull from `de-fsn1-reg` and vice versa), verify failover when one Zot is stopped, and run `--tags verify` on both hosts.
 - [x] 6.6 Update `README.md` Mermaid architecture diagrams and service tables to reflect the dual-AZ Zot active-active setup in the same change.
