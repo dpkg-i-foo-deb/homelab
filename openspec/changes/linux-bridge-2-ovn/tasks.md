@@ -88,4 +88,5 @@
 - Propose a future OpenSpec change to **re-deploy Grafana plus tracing and logging** (full observability stack on the homelab).
 - Propose a future OpenSpec change to **migrate the current note management service** (Trilium) to a better replacement.
 - Propose a future OpenSpec change to **review and improve the Zot registry deployment**, persist Podman credentials in system containers, and configure automated updates for containers tracking the `latest` tag.
+- Propose a future cleanup task to **remove the disposable `ovn-test` containers** (`ovn-test-co` on `co-axm1-hv-01` and `ovn-test-de` on `de-fsn1-hv-01`) and `ovn-smoke` if no longer needed for smoke testing.
 - Archive `linux-bridge-2-ovn` once Phase 8 passes.
