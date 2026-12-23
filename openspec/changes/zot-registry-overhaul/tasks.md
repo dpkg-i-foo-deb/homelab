@@ -27,7 +27,7 @@
 - [x] 2.1 Fix permissions in `ansible/playbooks/registry.yml`: `htpass` and `sync-creds.json` → `mode: '0600'`; `config.json` → `mode: '0640'`.
 - [ ] 2.2 Remove the hardcoded bcrypt hash from `templates/zot/htpass.j2`, rotate the registry password (using a dual-entry transition period so live containers never lose access), use bcrypt cost `>= 10`/`12`, and move DockerHub/Quay inline `!vault` vars out of `registry.yml` into `ansible/inventory/production/host_vars/co-axm1-reg/vault.yml`.
 - [x] 2.3 Add Zot `http.accessControl` RBAC template block splitting read-only `pull` credentials from `builder`/`ci` push+pull credentials *(gated on `registry_rbac_enabled: false` until vaulted `pull`/`builder` creds are added in `2.2`)*.
-- [x] 2.4 Lower `log.level` from `"debug"` to `"info"` in `templates/zot/config.json.j2` and pin Zot image to `ghcr.io/project-zot/zot:v2` *(retention policy audit tracked in `0.4`)*.
+- [x] 2.4 Lower `log.level` from `"debug"` to `"info"` in `templates/zot/config.json.j2` and use verified auto-updating tag `ghcr.io/project-zot/zot:latest` (`v2.1.24`; no `:v2` tag published) *(retention policy audit tracked in `0.4`)*.
 - [x] 2.5 Add read-only Zot verification `post_tasks:` (valid JSON check on `/var/zot/config.json`, `0600`/`0640` file modes, `log.level == 'info'`).
 - [ ] 2.6 Audit and document Zot backup/recovery expectations (does `/blobs` need backup, or only custom repos since upstream mirrors re-sync on demand?) and record `latest`-tag auto-update recommendations as input to the separate Quadlet overhaul task.
 

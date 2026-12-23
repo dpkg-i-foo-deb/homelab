@@ -102,7 +102,7 @@
       vars:
         quadlet_service_definition:
           name: zot
-          image: 'ghcr.io/project-zot/zot:v2'
+          image: 'ghcr.io/project-zot/zot:latest'
           user: '{{ container_user }}'
           ports:
             - '5000:5000'
