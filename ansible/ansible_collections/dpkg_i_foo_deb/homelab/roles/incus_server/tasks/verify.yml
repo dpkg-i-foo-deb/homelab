@@ -144,7 +144,6 @@
   vars:
     incus_oob_verify_nm_warning_terms:
       - "{{ incus_oob_nm_dropin_path | basename | regex_escape }}"
-      - "connection-ethernet-oob-primary"
       - "connection-ethernet-oob-resilience"
       - "autoconnect-retries-default"
       - "no-auto-default"
@@ -167,6 +166,46 @@
       NetworkManager reported warning(s) for {{ incus_oob_nm_dropin_path }} on
       {{ inventory_hostname }}: {{ incus_oob_verify_nm_warnings }}.
   when: incus_oob_verify_nm_active | bool
+
+- name: Read default IPv4 route metric for declared primary uplinks
+  ansible.builtin.command:
+    argv:
+      - ip
+      - -j
+      - route
+      - show
+      - default
+      - dev
+      - "{{ item }}"
+  loop: "{{ incus_oob_primary_interfaces }}"
+  register: incus_oob_verify_primary_routes
+  changed_when: false
+  check_mode: false
+  when:
+    - incus_oob_verify_nm_active | bool
+    - incus_oob_primary_interfaces | length > 0
+
+- name: Verify primary uplink default route metric matches configured pin
+  vars:
+    incus_oob_verify_parsed_routes: >-
+      {{ item.stdout | default('[]') | from_json }}
+  ansible.builtin.assert:
+    that:
+      - incus_oob_verify_parsed_routes | length > 0
+      - >-
+        ((incus_oob_verify_parsed_routes | first).metric | default(0))
+        == (incus_oob_primary_route_metric | int)
+    fail_msg: >-
+      Default route metric for {{ item.item }} on {{ inventory_hostname }} is
+      {{ (incus_oob_verify_parsed_routes | first).metric | default('missing')
+         if incus_oob_verify_parsed_routes | length > 0 else 'no default route' }}
+      instead of {{ incus_oob_primary_route_metric }}.
+  loop: "{{ incus_oob_verify_primary_routes.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when:
+    - incus_oob_verify_nm_active | bool
+    - incus_oob_primary_interfaces | length > 0
 
 - name: Refresh network facts for primary default-route verification
   ansible.builtin.setup:

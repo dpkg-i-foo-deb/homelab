@@ -1,0 +1,60 @@
+---
+- name: Read active NetworkManager connection UUID for primary uplink
+  become: true
+  ansible.builtin.command:
+    argv:
+      - nmcli
+      - -g
+      - GENERAL.CON-UUID
+      - device
+      - show
+      - "{{ incus_oob_primary_iface }}"
+  register: incus_oob_primary_uuid
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Read route metric of primary uplink profile
+  become: true
+  ansible.builtin.command:
+    argv:
+      - nmcli
+      - -g
+      - ipv4.route-metric
+      - connection
+      - show
+      - "{{ incus_oob_primary_uuid.stdout | trim }}"
+  register: incus_oob_primary_metric
+  changed_when: false
+  check_mode: false
+  when:
+    - incus_oob_primary_uuid.rc == 0
+    - incus_oob_primary_uuid.stdout | trim | length > 0
+
+- name: Pin route metric on primary uplink profile
+  become: true
+  ansible.builtin.command:
+    argv:
+      - nmcli
+      - connection
+      - modify
+      - "{{ incus_oob_primary_uuid.stdout | trim }}"
+      - ipv4.route-metric
+      - "{{ incus_oob_primary_route_metric }}"
+  register: incus_oob_primary_modify
+  changed_when: true
+  when:
+    - incus_oob_primary_uuid.rc == 0
+    - incus_oob_primary_uuid.stdout | trim | length > 0
+    - (incus_oob_primary_metric.stdout | trim) != (incus_oob_primary_route_metric | string)
+
+- name: Reapply primary uplink profile without dropping link
+  become: true
+  ansible.builtin.command:
+    argv:
+      - nmcli
+      - device
+      - reapply
+      - "{{ incus_oob_primary_iface }}"
+  changed_when: true
+  when: incus_oob_primary_modify is changed

@@ -56,6 +56,13 @@
 - name: Flush handlers so udev and NetworkManager policies are live
   ansible.builtin.meta: flush_handlers
 
+- name: Pin route metric on declared primary uplink NetworkManager profiles
+  ansible.builtin.include_tasks: oob_primary_metric.yml
+  loop: "{{ incus_oob_primary_interfaces }}"
+  loop_control:
+    loop_var: incus_oob_primary_iface
+  when: incus_oob_nm_active | bool
+
 - name: Apply network power-on udev rule to active PCIe Ethernet controllers
   become: true
   ansible.builtin.command:

@@ -4,8 +4,9 @@
 # Guarantee every physical Ethernet and USB network/tethering interface stays
 # auto-activated with infinite DHCP retries, link-local fallback (for direct
 # cable rescue without a DHCP server), and a fallback route metric (600).
-# Declared primary uplink NICs are pinned to a lower metric (default 100) in
-# the preceding section so rescue USB interfaces never hijack default routing.
+# Declared primary uplinks are pinned per-profile by
+# roles/incus_server/tasks/oob_primary_metric.yml (a per-profile
+# ipv4.route-metric overrides this fallback 600).
 #
 # OVS, OVN, Geneve, Incus, veth, tap, and WireGuard interfaces remain excluded
 # and are kept unmanaged by roles/ovn_ic and roles/wireguard_underlay.
@@ -14,13 +15,6 @@
 no-auto-default=
 autoconnect-retries-default=0
 
-{% if incus_oob_primary_interfaces | length > 0 %}
-[connection-ethernet-oob-primary]
-match-device={% for i in incus_oob_primary_interfaces %}{{ 'interface-name:' ~ i }}{{ ',' if not loop.last }}{% endfor %}
-
-ipv4.route-metric={{ incus_oob_primary_route_metric }}
-
-{% endif %}
 [connection-ethernet-oob-resilience]
 match-device=type:ethernet{% for pat in incus_oob_nm_exclude_patterns %},except:interface-name:{{ pat }}{% endfor %}
 
