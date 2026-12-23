@@ -25,6 +25,7 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
 - [ ] **Renumber/migrate networks to a clearer subnet allocation scheme** — replace confusing `2xx` ranges (such as `10.0.251.0/24`–`10.0.254.0/24` and `10.24x.0.0/24`) with a cleaner scheme across both sites. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Add local DNS resolution in Blocky for canonical server hostnames** — resolve `<hostname>.baremetalcloud.org` entries matching the naming schema. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Fix stale DNS server IP in `ansible/playbooks/torrent.yml:35`** — update `dns: ['10.0.2.3']` to `10.0.2.5`. *(Origin: `network-cleanup-and-nm-hardening`)*
+- [ ] **DNS-specific assertions** — add automated verification confirming Blocky ad-blocking actually blocks denylisted domains, hosts/containers cannot bypass homelab DNS to query external DNS resolvers directly, and split-horizon records resolve as expected.
 
 ## Security, Access & Environments
 
@@ -33,6 +34,7 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
   - **`research-and-development`**: full unrestricted agent access with permissions explicitly provisioned.
   - **`testing`**: read-only agent access. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Improve and harden Keycloak deployment** — harden configuration, enable passkey (WebAuthn) support, and create/apply a custom theme.
+- [ ] **Migrate all encrypted Ansible variables to per-host vault files** — move every inline `!vault` variable out of `group_vars/all.yml`, playbooks (e.g., `reverse_proxy.yml`), and shared files into `host_vars/<host>/vault.yml`.
 - [ ] **Security audit & credential rotation** — analyze and rotate Incus TLS certificates, Ansible Vault passwords, and automation/CI-pipeline SSH keys and secrets. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Harden the Ansible automation user** — ensure passwordless `sudo` while enforcing that only the exact SSH public keys declared in the repository are authorized (`exclusive`). *(Origin: `linux-bridge-2-ovn`)*
 
