@@ -233,4 +233,3 @@
         - (groups['registry_servers'] | difference([inventory_hostname])) | length > 0
         - registry_peer_user | default('') | length > 0
         - registry_peer_pass | default('') | length > 0
-
