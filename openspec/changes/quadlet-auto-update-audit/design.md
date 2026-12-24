@@ -11,9 +11,11 @@ flowchart LR
 ```
 
 Three independent links can break the chain, and today none are verified:
-1. **Trigger** — the user-scope timer is not enabled (primary suspect for Termix).
-2. **Auth** — `auth.json` must authenticate against Zot (fixed and verified in `34c7698` / `ee6611e`).
-3. **Freshness** — Zot must serve the new upstream digest for a cached tag.
+1. **Trigger** — the user-scope timer is not enabled (**confirmed live on `remote`: `disabled` / `inactive`**).
+2. **Auth / URL mismatch** — running `termix` still references the legacy `registry.baremetalcloud.org:443/...` URL, which does not match the canonical `registry.baremetalcloud.org` key in `~/.config/containers/auth.json` (**confirmed live on `remote`: `UPDATED: failed — authentication required`**). Re-applying `remote.yml` moves it to the canonical URL.
+3. **Freshness** — confirmed via official Zot v2.1.24 docs that `manifestCheckInterval` is unset by default, so Zot checks upstream on every `onDemand: true` tag request (cached tags cannot go stale indefinitely).
+
+Also confirmed live on `de-fsn1-sec`: PostgreSQL runs **`19.0 (Debian 19.0-2.pgdg13+1)`**, so `security.yml` pins `postgres:19` to prevent accidental major-version jumps.
 
 ## Decisions
 

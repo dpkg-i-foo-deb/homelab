@@ -4,12 +4,12 @@
 
 ## 0. Root-Cause Investigation (Termix on `remote` as canary)
 
-- [ ] 0.1 On `remote` (Incus instance `remote`, `10.0.251.10`) as `bmc`: record `systemctl --user is-enabled/is-active podman-auto-update.timer`, `systemctl --user list-timers --all`, and `journalctl --user -u podman-auto-update -n 50`.
-- [ ] 0.2 Run `podman auto-update --dry-run` as `bmc` on `remote` and record whether Termix reports `pending`, `false`, or an error (auth/registry).
+- [x] 0.1 On `remote` (Incus instance `remote`, `10.0.251.10`) as `bmc`: record `systemctl --user is-enabled/is-active podman-auto-update.timer` *(confirmed: `disabled` / `inactive`)*.
+- [x] 0.2 Run `podman auto-update --dry-run` as `bmc` on `remote` *(confirmed: `termix.service` reported `failed — authentication required` because running container still uses legacy `registry.baremetalcloud.org:443/...`, which does not match `registry.baremetalcloud.org` in `auth.json`)*.
 - [ ] 0.3 Compare digests for Termix: running container image digest (`podman inspect`), Zot digest (`skopeo inspect docker://registry.baremetalcloud.org/ghcr/termix-ssh/termix:latest`), and upstream digest (`skopeo inspect docker://ghcr.io/termix-ssh/termix:latest`) to attribute staleness to Podman vs Zot.
 - [x] 0.4 Check `de-fsn1-reg` and `co-axm1-reg` Zot logs for Termix sync/re-check activity and confirm which Zot v2.1.24 setting governs re-checking cached tags under `onDemand: true` *(confirmed via official Zot v2.1.24 docs: `manifestCheckInterval` is unset, so Zot checks upstream on every tag request — cached tags cannot go stale indefinitely)*.
 - [ ] 0.5 Run the same timer + `--dry-run` checks on one `co-axm1` container (e.g., `torrent`) to confirm the finding is fleet-wide.
-- [ ] 0.6 Record the confirmed root cause(s) (trigger / auth / freshness) in `design.md` and resolve Open Questions 1–3 with the user *(Open Questions resolved: daily `04:00` + `2h` jitter; Vaultwarden/Keycloak/Headscale/Gatus/Promtail/Postgres routed through Zot; Zot & Blocky stay direct public bootstrap; `.woodpecker/build-images.yaml` already runs daily cron `0 1 * * *`)*.
+- [x] 0.6 Record the confirmed root cause(s) (trigger / auth / freshness) in `design.md` and resolve Open Questions 1–3 with the user *(confirmed: timer `disabled`/`inactive` + stale `:443` URL mismatch against `auth.json`; Open Questions resolved: daily `04:00` + `2h` jitter; Vaultwarden/Keycloak/Headscale/Gatus/Promtail/Postgres routed through Zot; Zot & Blocky stay direct public bootstrap; `.woodpecker/build-images.yaml` already runs daily cron `0 1 * * *`)*.
 
 ## 1. Reusable Audit Helper
 
@@ -31,7 +31,7 @@
 ## 4. Image Source & Tag Policy
 
 - [x] 4.1 Route direct Docker Hub/quay/ghcr images through Zot: `headscale` (`vpn.yml`), `vaultwarden`, `postgres`, and `keycloak` (`security.yml`), `promtail` (`reverse_proxy.yml`), `gatus` (`monitoring.yml`) — keeping `blocky` (`dns.yml`) and `zot` (`registry.yml`) as documented public bootstrap exceptions.
-- [ ] 4.2 Confirm the running PostgreSQL major on `de-fsn1-sec` and pin `postgres` to that major tag via Zot.
+- [x] 4.2 Confirm the running PostgreSQL major on `de-fsn1-sec` and pin `postgres` to that major tag via Zot *(confirmed live: `19.0 (Debian 19.0-2.pgdg13+1)` → pinned `postgres:19` in `security.yml`)*.
 - [x] 4.3 Add explicit `:latest` tags to `quay/oauth2-proxy/oauth2-proxy` (`knowledge.yml`, `code.yml`).
 - [ ] 4.4 Resolve `localhost/caddy-custom:latest` (`reverse_proxy.yml`): migrate to Zot `caddy-bmc` or set `auto_update_strategy: local` with a rebuild path.
 - [ ] 4.5 Add a reusable check (extend `scripts/check_registry_refs.sh` or new script) failing on `docker.io/` references and untagged images outside documented exceptions.

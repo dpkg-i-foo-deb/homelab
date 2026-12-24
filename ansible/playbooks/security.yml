@@ -65,7 +65,7 @@
       vars:
         quadlet_service_definition:
           name: postgres
-          image: '{{ registry_host }}.{{ internet_host }}/dockerhub/library/postgres:latest'
+          image: '{{ registry_host }}.{{ internet_host }}/dockerhub/library/postgres:19'
           user: '{{ container_user }}'
           networks:
             - name: '{{ security_network }}'
