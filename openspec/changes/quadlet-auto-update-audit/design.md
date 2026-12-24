@@ -54,7 +54,7 @@ Run read-only diagnostics on `remote` to attribute the failure to trigger, auth,
 ### D5. Verification layers
 1. `roles/podman/tasks/verify.yml`: native `ansible.builtin.systemd_service` (`scope: user`) asserts `UnitFileState == 'enabled'` and `ActiveState == 'active'`; drop-in present. *(Replaces the initial `command: systemctl --user` draft fixed in `d981ceb`, which lost `XDG_RUNTIME_DIR` under `become_user:` and silenced stderr via `failed_when: false`.)*
 2. `roles/quadlet_service/tasks/verify.yml` (imported with `tags: [verify]`): strictly native (`getent`, `slurp`, `assert`) verifying the generated `~/.config/containers/systemd/<name>.container` contains `AutoUpdate=`.
-3. `scripts/audit_podman_auto_update.sh`: fleet-wide human-readable report (including `podman auto-update --dry-run`) run from each hypervisor via `incus exec`.
+3. Targeted manual debugging uses short one-off chat blocks when needed — never operator-facing scripts in `scripts/`.
 
 Pre-existing `roles/podman/tasks/main.yml` `loginctl enable-linger` task uses justified list-form `argv:` with `creates: /var/lib/systemd/linger/{{ container_user }}` (no native module exists).
 

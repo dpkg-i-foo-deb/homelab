@@ -114,5 +114,3 @@
       (UnitFileState={{ podman_verify_timer.status.UnitFileState | default('unknown') }},
        ActiveState={{ podman_verify_timer.status.ActiveState | default('unknown') }}).
   when: podman_auto_update_enabled | bool
-
-

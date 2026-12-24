@@ -11,16 +11,16 @@
 - [ ] 0.5 Run the same timer + `--dry-run` checks on one `co-axm1` container (e.g., `torrent`) to confirm the finding is fleet-wide.
 - [x] 0.6 Record the confirmed root cause(s) (trigger / auth / freshness) in `design.md` and resolve Open Questions 1–3 with the user *(confirmed: timer `disabled`/`inactive` + stale `:443` URL mismatch against `auth.json`; Open Questions resolved: daily `04:00` + `2h` jitter; Vaultwarden/Keycloak/Headscale/Gatus/Promtail/Postgres routed through Zot; Zot & Blocky stay direct public bootstrap; `.woodpecker/build-images.yaml` already runs daily cron `0 1 * * *`)*.
 
-## 1. Reusable Audit Helper
+## 1. Fleet Verification Ownership
 
-- [x] 1.1 Add `scripts/audit_podman_auto_update.sh` (executable, zero secrets) that, per Incus instance via `incus exec ... machinectl shell bmc@`, reports timer enabled/active/next run, last `podman-auto-update` result, `AutoUpdate=` per Quadlet, image reference, local vs registry digest, and image creation age.
-- [ ] 1.2 Run it on both hypervisors and record the baseline drift table in `design.md`.
+- [x] 1.1 Remove operator-facing `scripts/audit_podman_auto_update.sh` *(per updated `AGENTS.md`: `scripts/` is strictly for agent-internal reusable tools; real fleet assertions belong in Ansible `tasks/verify.yml` and OpenTofu)*.
+- [x] 1.2 Document `scripts/` policy boundary in `AGENTS.md` and `openspec/config.yaml`.
 
 ## 2. Role-Owned Enforcement
 
 - [x] 2.1 In `roles/podman/`, enable and start `podman-auto-update.timer` (`scope: user`) for `container_user`, with drop-in `~/.config/systemd/user/podman-auto-update.timer.d/10-homelab.conf` (`04:00` + `2h` jitter, `Persistent=true`) and a daemon-reload handler.
 - [x] 2.2 Extend `roles/podman/tasks/verify.yml`: timer enabled + active and drop-in present *(uses native `ansible.builtin.systemd_service` with `scope: user`, fixed in `d981ceb`)*.
-- [x] 2.3 Add `roles/quadlet_service/tasks/verify.yml` (imported from `tasks/main.yml` with `tags: [verify]`, `when: not ansible_check_mode`): strictly native (`getent`, `slurp`, `assert`) verifying generated `.container` file contains `AutoUpdate=` *(`podman auto-update --dry-run` lives in `scripts/audit_podman_auto_update.sh`)*.
+- [x] 2.3 Add `roles/quadlet_service/tasks/verify.yml` (imported from `tasks/main.yml` with `tags: [verify]`, `when: not ansible_check_mode`): strictly native (`getent`, `slurp`, `assert`) verifying generated `.container` file contains `AutoUpdate=`.
 - [ ] 2.4 Re-enable `force: true` (or equivalent digest check) in `roles/quadlet_service/tasks/image.yml` only if §0 shows Ansible runs should refresh images; otherwise document why the timer alone is sufficient.
 - [x] 2.5 Harden pre-existing `roles/podman/tasks/main.yml` `loginctl enable-linger` task with justification comment, list-form `argv:`, and `creates: /var/lib/systemd/linger/{{ container_user }}`.
 
@@ -46,7 +46,7 @@
 - [ ] 6.1 `ansible-lint ansible/playbooks/` and `ansible-playbook --syntax-check ansible/playbooks/site.yml` pass.
 - [x] 6.2 Canary: apply to `remote` only, then trigger `systemctl --user start podman-auto-update.service` and confirm Termix runs the upstream digest *(verified live: timer scheduled `05:58:45 -05` in the `04:00+2h` window; `termix.service` moved to canonical `registry.baremetalcloud.org/ghcr/termix-ssh/termix:latest`; `podman auto-update --dry-run` and `podman-auto-update.service` succeeded cleanly with `UPDATED: false` and pruned old image)*.
 - [ ] 6.3 Roll out `base.yml` + all service playbooks fleet-wide; run `--tags verify` everywhere.
-- [ ] 6.4 Re-run `scripts/audit_podman_auto_update.sh` on both hypervisors: zero inactive timers, zero failed runs, zero digest drift after one window.
+- [ ] 6.4 Verify fleet-wide via `ansible-playbook ansible/playbooks/base.yml --tags verify` and `site.yml --tags verify`: zero inactive timers, zero missing drop-ins, zero Quadlets without `AutoUpdate=`.
 - [x] 6.5 Audit branch diff for any unapproved `ansible.builtin.command` / `shell` or silent `failed_when: false` *(verified: zero new `command`/`shell` remain on branch; `d981ceb` switched timer check to native `systemd_service`; pre-existing `loginctl` hardened with `argv:` + `creates:`)*.
 
 ## 7. Documentation & Archive

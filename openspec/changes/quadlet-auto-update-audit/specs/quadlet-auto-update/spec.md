@@ -42,9 +42,9 @@ Every Quadlet image reference SHALL specify an explicit tag, SHALL pull through 
 - **WHEN** the upstream base image of a homelab-built image publishes a fix
 - **THEN** the next scheduled build pushes a new digest to Zot and consuming containers update in their next auto-update run
 
-### Requirement: Auto-update state is auditable fleet-wide
-A reusable zero-secret helper in `scripts/` SHALL report, for every container, the timer state, last auto-update result, each Quadlet's `AutoUpdate=` policy, and local vs registry digest drift.
+### Requirement: Auto-update state is enforced and verified natively by Ansible
+Ansible `tasks/verify.yml` in `roles/podman/` and `roles/quadlet_service/` SHALL verify timer state, schedule drop-in presence, and `AutoUpdate=` declarations natively on every apply (`tags: [verify]`, not check mode), without relying on operator-facing scripts in `scripts/`.
 
-#### Scenario: Operator audits the fleet
-- **WHEN** the operator runs `scripts/audit_podman_auto_update.sh` from a hypervisor
-- **THEN** it lists any container whose timer is inactive, whose last run failed, or whose running image digest differs from the registry digest for its tag
+#### Scenario: Operator verifies the fleet
+- **WHEN** `ansible-playbook ansible/playbooks/base.yml --tags verify` or `site.yml --tags verify` runs
+- **THEN** Ansible fails any container whose `podman-auto-update.timer` is inactive/disabled, whose schedule drop-in is missing, or whose Quadlet unit omits `AutoUpdate=`
