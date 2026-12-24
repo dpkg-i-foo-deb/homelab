@@ -44,7 +44,7 @@
 ## 6. Rollout & Verification
 
 - [ ] 6.1 `ansible-lint ansible/playbooks/` and `ansible-playbook --syntax-check ansible/playbooks/site.yml` pass.
-- [ ] 6.2 Canary: apply to `remote` only, then trigger `systemctl --user start podman-auto-update.service` and confirm Termix runs the upstream digest.
+- [x] 6.2 Canary: apply to `remote` only, then trigger `systemctl --user start podman-auto-update.service` and confirm Termix runs the upstream digest *(verified live: timer scheduled `05:58:45 -05` in the `04:00+2h` window; `termix.service` moved to canonical `registry.baremetalcloud.org/ghcr/termix-ssh/termix:latest`; `podman auto-update --dry-run` and `podman-auto-update.service` succeeded cleanly with `UPDATED: false` and pruned old image)*.
 - [ ] 6.3 Roll out `base.yml` + all service playbooks fleet-wide; run `--tags verify` everywhere.
 - [ ] 6.4 Re-run `scripts/audit_podman_auto_update.sh` on both hypervisors: zero inactive timers, zero failed runs, zero digest drift after one window.
 - [x] 6.5 Audit branch diff for any unapproved `ansible.builtin.command` / `shell` or silent `failed_when: false` *(verified: zero new `command`/`shell` remain on branch; `d981ceb` switched timer check to native `systemd_service`; pre-existing `loginctl` hardened with `argv:` + `creates:`)*.
