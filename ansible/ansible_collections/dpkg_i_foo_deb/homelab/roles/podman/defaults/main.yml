@@ -6,3 +6,7 @@ podman_auth_user: "{{ container_user | default('bmc') }}"
 podman_auth_install_root: false
 podman_auth_file_mode: '0600'
 podman_auth_dir_mode: '0700'
+podman_auto_update_enabled: true
+podman_auto_update_calendar: '*-*-* 04:00:00'
+podman_auto_update_randomized_delay: '2h'
+podman_auto_update_persistent: 'true'

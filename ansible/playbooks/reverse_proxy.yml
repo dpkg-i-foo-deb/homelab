@@ -283,7 +283,7 @@
       vars:
         quadlet_service_definition:
           name: promtail
-          image: docker.io/grafana/promtail:latest
+          image: '{{ registry_host }}.{{ internet_host }}/dockerhub/grafana/promtail:latest'
           user: '{{ container_user }}'
           file_mounts:
             - src: /var/caddy/promtail-caddy.yaml

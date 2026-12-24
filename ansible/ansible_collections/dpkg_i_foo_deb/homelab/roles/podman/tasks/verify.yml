@@ -73,3 +73,66 @@
     - podman_auth_username | length > 0
     - podman_auth_password | length > 0
 
+- name: Stat podman-auto-update.timer schedule drop-in
+  become: true
+  ansible.builtin.stat:
+    path: "{{ podman_verify_passwd.ansible_facts.getent_passwd[podman_auth_user][4] }}/.config/systemd/user/podman-auto-update.timer.d/10-homelab.conf"
+  register: podman_verify_timer_dropin
+  when:
+    - podman_auto_update_enabled | bool
+    - podman_verify_passwd.ansible_facts is defined
+
+- name: Verify podman-auto-update.timer drop-in exists
+  ansible.builtin.assert:
+    that:
+      - podman_verify_timer_dropin.stat.exists
+    fail_msg: >-
+      Missing podman-auto-update.timer drop-in on {{ inventory_hostname }}
+      for {{ podman_auth_user }}.
+  when:
+    - podman_auto_update_enabled | bool
+    - podman_verify_timer_dropin is not skipped
+
+- name: Check podman-auto-update.timer enabled state
+  become: true
+  become_user: "{{ podman_auth_user }}"
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - --user
+      - is-enabled
+      - podman-auto-update.timer
+  register: podman_verify_timer_enabled
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  when: podman_auto_update_enabled | bool
+
+- name: Check podman-auto-update.timer active state
+  become: true
+  become_user: "{{ podman_auth_user }}"
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - --user
+      - is-active
+      - podman-auto-update.timer
+  register: podman_verify_timer_active
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  when: podman_auto_update_enabled | bool
+
+- name: Assert podman-auto-update.timer is enabled and active
+  ansible.builtin.assert:
+    that:
+      - podman_verify_timer_enabled.stdout | trim == 'enabled'
+      - podman_verify_timer_active.stdout | trim == 'active'
+    fail_msg: >-
+      podman-auto-update.timer is not enabled/active for {{ podman_auth_user }}
+      on {{ inventory_hostname }}
+      (enabled={{ podman_verify_timer_enabled.stdout | trim }},
+       active={{ podman_verify_timer_active.stdout | trim }}).
+  when: podman_auto_update_enabled | bool
+
+

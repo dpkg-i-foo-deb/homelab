@@ -30,7 +30,7 @@
       vars:
         quadlet_service_definition:
           name: 'code-server-personal-oauth2-proxy'
-          image: '{{ registry_host }}.{{ internet_host }}/quay/oauth2-proxy/oauth2-proxy'
+          image: '{{ registry_host }}.{{ internet_host }}/quay/oauth2-proxy/oauth2-proxy:latest'
           user: '{{ container_user }}'
           ports:
             - '4181:4181'

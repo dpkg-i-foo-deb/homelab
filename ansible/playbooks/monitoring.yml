@@ -43,7 +43,7 @@
       vars:
         quadlet_service_definition:
           name: gatus
-          image: 'ghcr.io/twin/gatus:stable'
+          image: '{{ registry_host }}.{{ internet_host }}/ghcr/twin/gatus:stable'
           user: '{{ container_user }}'
           env:
             GATUS_CONFIG_PATH: '/config'

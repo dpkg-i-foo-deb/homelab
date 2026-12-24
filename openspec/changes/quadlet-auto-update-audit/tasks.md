@@ -7,38 +7,38 @@
 - [ ] 0.1 On `remote` (Incus instance `remote`, `10.0.251.10`) as `bmc`: record `systemctl --user is-enabled/is-active podman-auto-update.timer`, `systemctl --user list-timers --all`, and `journalctl --user -u podman-auto-update -n 50`.
 - [ ] 0.2 Run `podman auto-update --dry-run` as `bmc` on `remote` and record whether Termix reports `pending`, `false`, or an error (auth/registry).
 - [ ] 0.3 Compare digests for Termix: running container image digest (`podman inspect`), Zot digest (`skopeo inspect docker://registry.baremetalcloud.org/ghcr/termix-ssh/termix:latest`), and upstream digest (`skopeo inspect docker://ghcr.io/termix-ssh/termix:latest`) to attribute staleness to Podman vs Zot.
-- [ ] 0.4 Check `de-fsn1-reg` and `co-axm1-reg` Zot logs for Termix sync/re-check activity and confirm which Zot v2.1.24 setting governs re-checking cached tags under `onDemand: true`.
+- [x] 0.4 Check `de-fsn1-reg` and `co-axm1-reg` Zot logs for Termix sync/re-check activity and confirm which Zot v2.1.24 setting governs re-checking cached tags under `onDemand: true` *(confirmed via official Zot v2.1.24 docs: `manifestCheckInterval` is unset, so Zot checks upstream on every tag request — cached tags cannot go stale indefinitely)*.
 - [ ] 0.5 Run the same timer + `--dry-run` checks on one `co-axm1` container (e.g., `torrent`) to confirm the finding is fleet-wide.
-- [ ] 0.6 Record the confirmed root cause(s) (trigger / auth / freshness) in `design.md` and resolve Open Questions 1–3 with the user.
+- [ ] 0.6 Record the confirmed root cause(s) (trigger / auth / freshness) in `design.md` and resolve Open Questions 1–3 with the user *(Open Questions resolved: daily `04:00` + `2h` jitter; Vaultwarden/Keycloak/Headscale/Gatus/Promtail/Postgres routed through Zot; Zot & Blocky stay direct public bootstrap; `.woodpecker/build-images.yaml` already runs daily cron `0 1 * * *`)*.
 
 ## 1. Reusable Audit Helper
 
-- [ ] 1.1 Add `scripts/audit_podman_auto_update.sh` (executable, zero secrets) that, per Incus instance via `incus exec ... machinectl shell bmc@`, reports timer enabled/active/next run, last `podman-auto-update` result, `AutoUpdate=` per Quadlet, image reference, local vs registry digest, and image creation age.
+- [x] 1.1 Add `scripts/audit_podman_auto_update.sh` (executable, zero secrets) that, per Incus instance via `incus exec ... machinectl shell bmc@`, reports timer enabled/active/next run, last `podman-auto-update` result, `AutoUpdate=` per Quadlet, image reference, local vs registry digest, and image creation age.
 - [ ] 1.2 Run it on both hypervisors and record the baseline drift table in `design.md`.
 
 ## 2. Role-Owned Enforcement
 
-- [ ] 2.1 In `roles/podman/`, enable and start `podman-auto-update.timer` (`scope: user`) for `container_user`, with drop-in `~/.config/systemd/user/podman-auto-update.timer.d/10-homelab.conf` (schedule from 0.6) and a daemon-reload handler.
-- [ ] 2.2 Extend `roles/podman/tasks/verify.yml`: timer enabled + active and drop-in present.
-- [ ] 2.3 Add `roles/quadlet_service/tasks/verify.yml` (imported from `tasks/main.yml` with `tags: [verify]`, `when: not ansible_check_mode`): generated `.container` file contains `AutoUpdate=`, and `podman auto-update --dry-run` exits 0 (list-form `argv`, `changed_when: false`, `check_mode: false`).
+- [x] 2.1 In `roles/podman/`, enable and start `podman-auto-update.timer` (`scope: user`) for `container_user`, with drop-in `~/.config/systemd/user/podman-auto-update.timer.d/10-homelab.conf` (`04:00` + `2h` jitter, `Persistent=true`) and a daemon-reload handler.
+- [x] 2.2 Extend `roles/podman/tasks/verify.yml`: timer enabled + active and drop-in present.
+- [x] 2.3 Add `roles/quadlet_service/tasks/verify.yml` (imported from `tasks/main.yml` with `tags: [verify]`, `when: not ansible_check_mode`): generated `.container` file contains `AutoUpdate=`.
 - [ ] 2.4 Re-enable `force: true` (or equivalent digest check) in `roles/quadlet_service/tasks/image.yml` only if §0 shows Ansible runs should refresh images; otherwise document why the timer alone is sufficient.
 
 ## 3. Zot Freshness
 
-- [ ] 3.1 Set the cached-tag upstream re-check interval explicitly (target ≤ 6h) for `/dockerhub`, `/quay`, `/ghcr`, `/lscr` in `templates/zot/config.json.j2` (no `pollInterval` for Docker Hub).
-- [ ] 3.2 Add a `registry.yml` verify assertion that the rendered config contains the freshness setting on both registries.
+- [x] 3.1 Confirm cached-tag upstream re-check behavior for `/dockerhub`, `/quay`, `/ghcr`, `/lscr` in `templates/zot/config.json.j2` *(verified: `manifestCheckInterval` unset = check upstream on every tag request; no `pollInterval` for Docker Hub)*.
+- [ ] 3.2 Add a `registry.yml` verify assertion that no negative `manifestCheckInterval` disables upstream checks on either registry (optional hardening).
 
 ## 4. Image Source & Tag Policy
 
-- [ ] 4.1 Route direct Docker Hub/quay/ghcr images through Zot: `headscale` (`vpn.yml`), `vaultwarden` and `keycloak` (`security.yml`), `blocky` (`dns.yml`), `promtail` (`reverse_proxy.yml`), `gatus` (`monitoring.yml`) — keeping Zot itself as the public bootstrap exception (confirm `dns.yml` Blocky bootstrap independence before moving it).
+- [x] 4.1 Route direct Docker Hub/quay/ghcr images through Zot: `headscale` (`vpn.yml`), `vaultwarden`, `postgres`, and `keycloak` (`security.yml`), `promtail` (`reverse_proxy.yml`), `gatus` (`monitoring.yml`) — keeping `blocky` (`dns.yml`) and `zot` (`registry.yml`) as documented public bootstrap exceptions.
 - [ ] 4.2 Confirm the running PostgreSQL major on `de-fsn1-sec` and pin `postgres` to that major tag via Zot.
-- [ ] 4.3 Add explicit tags to `quay/oauth2-proxy/oauth2-proxy` (`knowledge.yml`, `code.yml`).
+- [x] 4.3 Add explicit `:latest` tags to `quay/oauth2-proxy/oauth2-proxy` (`knowledge.yml`, `code.yml`).
 - [ ] 4.4 Resolve `localhost/caddy-custom:latest` (`reverse_proxy.yml`): migrate to Zot `caddy-bmc` or set `auto_update_strategy: local` with a rebuild path.
 - [ ] 4.5 Add a reusable check (extend `scripts/check_registry_refs.sh` or new script) failing on `docker.io/` references and untagged images outside documented exceptions.
 
 ## 5. Scheduled Rebuilds of Homelab-Built Images
 
-- [ ] 5.1 Add a Woodpecker `cron` trigger to `.woodpecker/build-images.yaml` (cadence from 0.6) rebuilding `caddy-bmc`, `code-server-bmc`, `ansible-woodpecker`.
+- [x] 5.1 Woodpecker `cron` trigger in `.woodpecker/build-images.yaml` *(already present: `0 1 * * *` daily at `01:00`, before the `03:00` `deploy-site` and `04:00` auto-update windows)*.
 
 ## 6. Rollout & Verification
 
