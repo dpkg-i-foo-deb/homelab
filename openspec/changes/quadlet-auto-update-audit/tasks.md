@@ -43,7 +43,7 @@
 
 ## 6. Rollout & Verification
 
-- [ ] 6.1 `ansible-lint ansible/playbooks/` and `ansible-playbook --syntax-check ansible/playbooks/site.yml` pass.
+- [x] 6.1 `ansible-lint ansible/playbooks/` and `ansible-playbook --syntax-check ansible/playbooks/site.yml` pass *(verified on bastion: `0 failure(s), 0 warning(s)` under `production` profile)*.
 - [x] 6.2 Canary: apply to `remote` only, then trigger `systemctl --user start podman-auto-update.service` and confirm Termix runs the upstream digest *(verified live: timer scheduled `05:58:45 -05` in the `04:00+2h` window; `termix.service` moved to canonical `registry.baremetalcloud.org/ghcr/termix-ssh/termix:latest`; `podman auto-update --dry-run` and `podman-auto-update.service` succeeded cleanly with `UPDATED: false` and pruned old image)*.
 - [ ] 6.3 Roll out `base.yml` + all service playbooks fleet-wide; run `--tags verify` everywhere.
 - [ ] 6.4 Verify fleet-wide via `ansible-playbook ansible/playbooks/base.yml --tags verify` and `site.yml --tags verify`: zero inactive timers, zero missing drop-ins, zero Quadlets without `AutoUpdate=`.
