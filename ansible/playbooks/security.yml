@@ -9,7 +9,7 @@
       vars:
         quadlet_service_definition:
           name: vaultwarden
-          image: 'docker.io/vaultwarden/server:latest'
+          image: '{{ registry_host }}.{{ internet_host }}/dockerhub/vaultwarden/server:latest'
           user: '{{ container_user }}'
           ports:
             - '8080:80'
@@ -65,7 +65,7 @@
       vars:
         quadlet_service_definition:
           name: postgres
-          image: 'docker.io/library/postgres:latest'
+          image: '{{ registry_host }}.{{ internet_host }}/dockerhub/library/postgres:19'
           user: '{{ container_user }}'
           networks:
             - name: '{{ security_network }}'
@@ -85,7 +85,7 @@
       vars:
         quadlet_service_definition:
           name: keycloak
-          image: 'quay.io/keycloak/keycloak:latest'
+          image: '{{ registry_host }}.{{ internet_host }}/quay/keycloak/keycloak:latest'
           user: '{{ container_user }}'
           command: 'start'
           ports:

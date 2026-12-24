@@ -10,3 +10,8 @@
   ansible.builtin.import_tasks: quadlet.yml
 - name: Configure service
   ansible.builtin.import_tasks: service.yml
+- name: Verify Quadlet auto-update policy
+  ansible.builtin.import_tasks: verify.yml
+  tags:
+    - verify
+  when: not ansible_check_mode

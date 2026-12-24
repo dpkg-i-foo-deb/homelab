@@ -47,7 +47,7 @@
       vars:
         quadlet_service_definition:
           name: headscale
-          image: 'docker.io/headscale/headscale:stable'
+          image: '{{ registry_host }}.{{ internet_host }}/dockerhub/headscale/headscale:stable'
           user: '{{ container_user }}'
           command: 'serve'
           host_network: true

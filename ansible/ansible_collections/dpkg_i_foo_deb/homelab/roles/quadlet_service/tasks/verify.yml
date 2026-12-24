@@ -1,0 +1,23 @@
+---
+- name: Resolve home directory for Quadlet verification
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ quadlet_service_definition.user }}"
+  register: quadlet_verify_passwd
+
+- name: Read generated Quadlet unit for {{ quadlet_service_definition.name }}
+  become: true
+  ansible.builtin.slurp:
+    src: >-
+      {{ quadlet_verify_passwd.ansible_facts.getent_passwd[quadlet_service_definition.user][4] }}/.config/containers/systemd/{{
+        quadlet_service_definition.filename | default(quadlet_service_definition.name, true)
+      }}.container
+  register: quadlet_verify_unit_raw
+
+- name: Assert Quadlet unit declares AutoUpdate= for {{ quadlet_service_definition.name }}
+  ansible.builtin.assert:
+    that:
+      - "'AutoUpdate=' in (quadlet_verify_unit_raw.content | b64decode)"
+    fail_msg: >-
+      Quadlet unit for {{ quadlet_service_definition.name }} on
+      {{ inventory_hostname }} is missing AutoUpdate=.

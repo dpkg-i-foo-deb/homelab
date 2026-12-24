@@ -1,8 +1,13 @@
 # Usernames are the same as hostnames for my virtual machines
+# Last-resort command: no native Ansible module manages systemd-logind lingering.
 - name: Ensure lingering is enabled
   become: true
-  ansible.builtin.command: "loginctl enable-linger {{ container_user }}"
-  changed_when: false
+  ansible.builtin.command:
+    argv:
+      - loginctl
+      - enable-linger
+      - "{{ container_user }}"
+    creates: "/var/lib/systemd/linger/{{ container_user }}"
 
 - name: Ensure Podman is installed
   become: true
@@ -28,7 +33,11 @@
     - podman_auth_username | length > 0
     - podman_auth_password | length > 0
 
-- name: Verify persistent Podman registry auth
+- name: Configure podman-auto-update.timer for container user
+  ansible.builtin.include_tasks: auto_update.yml
+  when: podman_auto_update_enabled | bool
+
+- name: Verify persistent Podman registry auth and auto-update timer
   ansible.builtin.import_tasks: verify.yml
   tags:
     - verify

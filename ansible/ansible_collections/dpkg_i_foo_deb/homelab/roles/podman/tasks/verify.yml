@@ -73,3 +73,44 @@
     - podman_auth_username | length > 0
     - podman_auth_password | length > 0
 
+- name: Stat podman-auto-update.timer schedule drop-in
+  become: true
+  ansible.builtin.stat:
+    path: "{{ podman_verify_passwd.ansible_facts.getent_passwd[podman_auth_user][4] }}/.config/systemd/user/podman-auto-update.timer.d/10-homelab.conf"
+  register: podman_verify_timer_dropin
+  when:
+    - podman_auto_update_enabled | bool
+    - podman_verify_passwd.ansible_facts is defined
+
+- name: Verify podman-auto-update.timer drop-in exists
+  ansible.builtin.assert:
+    that:
+      - podman_verify_timer_dropin.stat.exists
+    fail_msg: >-
+      Missing podman-auto-update.timer drop-in on {{ inventory_hostname }}
+      for {{ podman_auth_user }}.
+  when:
+    - podman_auto_update_enabled | bool
+    - podman_verify_timer_dropin is not skipped
+
+- name: Read podman-auto-update.timer status
+  become: true
+  become_user: "{{ podman_auth_user }}"
+  ansible.builtin.systemd_service:
+    name: podman-auto-update.timer
+    scope: user
+  register: podman_verify_timer
+  check_mode: false
+  when: podman_auto_update_enabled | bool
+
+- name: Assert podman-auto-update.timer is enabled and active
+  ansible.builtin.assert:
+    that:
+      - podman_verify_timer.status.UnitFileState == 'enabled'
+      - podman_verify_timer.status.ActiveState == 'active'
+    fail_msg: >-
+      podman-auto-update.timer is not enabled/active for {{ podman_auth_user }}
+      on {{ inventory_hostname }}
+      (UnitFileState={{ podman_verify_timer.status.UnitFileState | default('unknown') }},
+       ActiveState={{ podman_verify_timer.status.ActiveState | default('unknown') }}).
+  when: podman_auto_update_enabled | bool

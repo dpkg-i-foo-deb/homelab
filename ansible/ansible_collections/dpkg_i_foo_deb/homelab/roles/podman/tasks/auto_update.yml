@@ -1,0 +1,43 @@
+---
+- name: Resolve home directory for podman-auto-update timer
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ podman_auth_user }}"
+  register: podman_auto_update_passwd
+
+- name: Ensure podman-auto-update.timer drop-in directory exists
+  become: true
+  ansible.builtin.file:
+    path: "{{ podman_auto_update_passwd.ansible_facts.getent_passwd[podman_auth_user][4] }}/.config/systemd/user/podman-auto-update.timer.d"
+    state: directory
+    owner: "{{ podman_auth_user }}"
+    group: "{{ podman_auth_user }}"
+    mode: '0755'
+
+- name: Configure podman-auto-update.timer schedule drop-in
+  become: true
+  ansible.builtin.copy:
+    dest: "{{ podman_auto_update_passwd.ansible_facts.getent_passwd[podman_auth_user][4] }}/.config/systemd/user/podman-auto-update.timer.d/10-homelab.conf"
+    owner: "{{ podman_auth_user }}"
+    group: "{{ podman_auth_user }}"
+    mode: '0644'
+    content: |
+      # Managed by Ansible (dpkg_i_foo_deb.homelab.podman).
+      [Timer]
+      OnCalendar=
+      OnCalendar={{ podman_auto_update_calendar }}
+      RandomizedDelaySec={{ podman_auto_update_randomized_delay }}
+      Persistent={{ podman_auto_update_persistent }}
+  notify: Reload user systemd for podman-auto-update
+
+- name: Flush handlers before enabling podman-auto-update.timer
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure podman-auto-update.timer is enabled and running for {{ podman_auth_user }}
+  become: true
+  become_user: "{{ podman_auth_user }}"
+  ansible.builtin.systemd_service:
+    name: podman-auto-update.timer
+    scope: user
+    enabled: true
+    state: started
