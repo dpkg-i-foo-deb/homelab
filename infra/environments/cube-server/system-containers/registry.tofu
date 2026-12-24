@@ -99,4 +99,13 @@ resource "incus_instance" "registry" {
       source = "tmpfs:"
     }
   }
+
+  device {
+    name = "journal"
+    type = "disk"
+    properties = {
+      path   = "/var/log/journal"
+      source = "tmpfs:"
+    }
+  }
 }

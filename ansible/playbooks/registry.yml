@@ -22,6 +22,16 @@
         owner: '{{ container_user }}'
         group: '{{ container_user }}'
 
+    - name: Resolve peer Zot registry endpoint for active-active sync
+      ansible.builtin.set_fact:
+        registry_peer_name: "{{ (groups['registry_servers'] | difference([inventory_hostname])) | first | default('') }}"
+        registry_peer_host: >-
+          {{ (hostvars[(groups['registry_servers'] | difference([inventory_hostname])) | first]['ansible_host'] ~ ':5000')
+             if (groups['registry_servers'] | difference([inventory_hostname])) | length > 0 else '' }}
+        registry_peer_url: >-
+          {{ ('http://' ~ hostvars[(groups['registry_servers'] | difference([inventory_hostname])) | first]['ansible_host'] ~ ':5000')
+             if (groups['registry_servers'] | difference([inventory_hostname])) | length > 0 else '' }}
+
     - name: Template Zot configuration file
       become: true
       vars:
@@ -32,58 +42,91 @@
         dest: '/var/zot/config.json'
         owner: '{{ container_user }}'
         group: '{{ container_user }}'
-        mode: '0755'
+        mode: '0640'
+
+    - name: Validate Zot htpasswd entries from host vault
+      ansible.builtin.assert:
+        that:
+          - registry_htpasswd_entries is defined
+          - registry_htpasswd_entries is sequence
+          - registry_htpasswd_entries | length > 0
+        fail_msg: >-
+          Define registry_htpasswd_entries in
+          ansible/inventory/production/host_vars/co-axm1-reg/vault.yml
+          (see vault.yml.example).
+
+    - name: Validate Zot htpasswd entry format and bcrypt cost >= 10
+      no_log: true
+      ansible.builtin.assert:
+        that:
+          - item.user is defined
+          - item.user | length > 0
+          - item.hash is defined
+          - item.hash is match('^\$2[aby]\$(1[0-9]|2[0-9]|3[01])\$.{53}$')
+        fail_msg: >-
+          Each registry_htpasswd_entries item must have a non-empty user and a
+          bcrypt hash with cost >= 10 (generate with: htpasswd -nbB -C 12 <user> <pass>).
+      loop: '{{ registry_htpasswd_entries }}'
+
+    - name: Ensure fleet registry user exists in Zot htpasswd entries
+      no_log: true
+      ansible.builtin.assert:
+        that:
+          - homelab_registry_user in (registry_htpasswd_entries | map(attribute='user') | list)
+        fail_msg: >-
+          homelab_registry_user ('{{ homelab_registry_user }}') is missing from
+          registry_htpasswd_entries on {{ inventory_hostname }}.
+          Refusing to deploy htpass that would lock out the fleet (401).
+
 
     - name: Template Zot authentication file
       become: true
+      no_log: true
       ansible.builtin.template:
         src: 'templates/zot/htpass.j2'
         dest: '/var/zot/htpass'
         owner: '{{ container_user }}'
         group: '{{ container_user }}'
-        mode: '0755'
+        mode: '0600'
+
+    - name: Validate Zot upstream sync credentials from host vault
+      no_log: true
+      ansible.builtin.assert:
+        that:
+          - registry_dockerhub_user is defined
+          - registry_dockerhub_user | length > 0
+          - registry_dockerhub_pass is defined
+          - registry_dockerhub_pass | length > 0
+          - registry_quay_user is defined
+          - registry_quay_user | length > 0
+          - registry_quay_pass is defined
+          - registry_quay_pass | length > 0
+        fail_msg: >-
+          Define registry_dockerhub_user, registry_dockerhub_pass,
+          registry_quay_user, and registry_quay_pass in
+          ansible/inventory/production/host_vars/co-axm1-reg/vault.yml
+          (see vault.yml.example).
 
     - name: Template Zot sync credentials file
       become: true
-      vars:
-        registry_dockerhub_user: !vault |
-          $ANSIBLE_VAULT;1.1;AES256
-          37653336346232383230666534393565326266303062346131613632376132346466326230323533
-          6366643137346436353335353438653162376165633035350a613231643034663562316239303666
-          35356430656130383431383166643137386261643933646664343462616335643333343165366238
-          6262383435303635330a646661393930653865336638633263306437303664306536363935386263
-          3539
-        registry_dockerhub_pass: !vault |
-          $ANSIBLE_VAULT;1.1;AES256
-          65316161616631663534306236643938643335306434623439646435333332386132356338633136
-          6438656236663263393538393864653238376566393136340a626534373635326333386232383537
-          38343635646362356463616136313932326239343732316231633662616233646161353438643663
-          3162383738386563350a663661633261333338663238623461623365383538346538393739353062
-          35333764653564393437313465396361366630393436366131326365306339316636626239313265
-          6633613862393365326430623464373264656535613636623961
-        registry_quay_user: !vault |
-          $ANSIBLE_VAULT;1.1;AES256
-          35623731326238396361663062343732346331313965613162653632393230343434666336363936
-          6136326661613261656431636432386162646539366466610a353132316661396631636663323334
-          64386335653139643738666436343562336135636538366666636330346161653838313662323531
-          6432626561346436640a303661386266663164653339326233626638346333363139653237633361
-          6537
-        registry_quay_pass: !vault |
-          $ANSIBLE_VAULT;1.1;AES256
-          38373366383266353862623735623037613037386436373138386633336131666632376164356433
-          6162666563363333633839653835306366663834613033360a363339623930646237396434383734
-          35353730383438633663623366653033666337333466326461663266323530616466613638323530
-          6537356431386261370a363435326338653530343230316465616138373131623466393261333332
-          35363430666439376661656232616231336133663465666135623533623538323830623134653937
-          64623463646136343561373362636432613131323136353234333738373538663332326530393762
-          38646565396639386131343661346565323066356233366364343832316561373431386436613735
-          33633739666565653534
+      no_log: true
       ansible.builtin.template:
         src: 'templates/zot/sync-creds.json.j2'
         dest: '/var/zot/sync-creds.json'
         owner: '{{ container_user }}'
         group: '{{ container_user }}'
-        mode: '0755'
+        mode: '0600'
+
+    - name: Template Zot OIDC credentials file for Keycloak
+      become: true
+      no_log: true
+      ansible.builtin.template:
+        src: 'templates/zot/oidc-credentials.json.j2'
+        dest: '/var/zot/oidc-credentials.json'
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0600'
+      when: registry_oidc_enabled | default(false) | bool
 
     - name: Deploy Zot registry
       ansible.builtin.import_role:
@@ -98,5 +141,96 @@
           dir_mounts:
             - src: '/var/zot'
               dest: '/etc/zot:z'
+              mode: '0750'
+              recurse: false
             - src: '/blobs'
               dest: '/var/lib/registry:z'
+
+  post_tasks:
+    - name: Stat Zot config and credential files for permission verification
+      become: true
+      ansible.builtin.stat:
+        path: "{{ item.path }}"
+      loop:
+        - { path: '/var/zot/config.json', mode: '0640' }
+        - { path: '/var/zot/htpass', mode: '0600' }
+        - { path: '/var/zot/sync-creds.json', mode: '0600' }
+      register: zot_verify_stats
+      tags:
+        - verify
+      when: not ansible_check_mode
+
+    - name: Verify Zot config and credential file permissions
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.pw_name == container_user
+          - item.stat.mode == item.item.mode
+        fail_msg: >-
+          Expected {{ item.item.path }} owned by {{ container_user }} with mode
+          {{ item.item.mode }} on {{ inventory_hostname }}.
+      loop: "{{ zot_verify_stats.results | default([]) }}"
+      loop_control:
+        label: "{{ item.item.path }}"
+      tags:
+        - verify
+      when: not ansible_check_mode
+
+    - name: Read Zot config.json for syntax verification
+      become: true
+      ansible.builtin.slurp:
+        src: /var/zot/config.json
+      register: zot_verify_config_raw
+      tags:
+        - verify
+      when: not ansible_check_mode
+
+    - name: Verify Zot config.json parses as valid JSON with info logging
+      vars:
+        zot_verify_config: "{{ zot_verify_config_raw.content | b64decode | from_json }}"
+      ansible.builtin.assert:
+        that:
+          - zot_verify_config.http.port | string == '5000'
+          - zot_verify_config.log.level == 'info'
+        fail_msg: "Zot config.json failed validation on {{ inventory_hostname }}."
+      tags:
+        - verify
+      when: not ansible_check_mode
+
+    - name: Verify local Zot accepts fleet credentials on /v2/
+      no_log: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:5000/v2/'
+        method: GET
+        url_username: '{{ homelab_registry_user }}'
+        url_password: '{{ homelab_registry_pass }}'
+        force_basic_auth: true
+        status_code: 200
+        timeout: 15
+      check_mode: false
+      tags:
+        - verify
+      when: not ansible_check_mode
+
+    - name: Verify peer Zot accepts peer sync credentials on /v2/
+      no_log: true
+      vars:
+        verify_peer_hosts: "{{ groups['registry_servers'] | difference([inventory_hostname]) }}"
+        verify_peer_url: "http://{{ hostvars[verify_peer_hosts | first]['ansible_host'] }}:5000"
+      ansible.builtin.uri:
+        url: '{{ verify_peer_url }}/v2/'
+        method: GET
+        url_username: '{{ registry_peer_user }}'
+        url_password: '{{ registry_peer_pass }}'
+        force_basic_auth: true
+        status_code: 200
+        timeout: 15
+      check_mode: false
+      tags:
+        - verify
+      when:
+        - not ansible_check_mode
+        - (groups['registry_servers'] | difference([inventory_hostname])) | length > 0
+        - registry_peer_user | default('') | length > 0
+        - registry_peer_pass | default('') | length > 0
+

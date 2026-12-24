@@ -1,0 +1,75 @@
+---
+- name: Resolve home directory for Podman auth verification
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ podman_auth_user }}"
+  register: podman_verify_passwd
+  when:
+    - podman_auth_username | length > 0
+    - podman_auth_password | length > 0
+
+- name: Stat persistent Podman auth.json file
+  become: true
+  ansible.builtin.stat:
+    path: "{{ podman_verify_passwd.ansible_facts.getent_passwd[podman_auth_user][4] }}/.config/containers/auth.json"
+  register: podman_verify_auth_stat
+  when:
+    - podman_auth_username | length > 0
+    - podman_auth_password | length > 0
+
+- name: Verify persistent Podman auth.json exists with mode 0600
+  ansible.builtin.assert:
+    that:
+      - podman_verify_auth_stat.stat.exists
+      - podman_verify_auth_stat.stat.pw_name == podman_auth_user
+      - podman_verify_auth_stat.stat.mode == podman_auth_file_mode
+    fail_msg: >-
+      Expected persistent {{ podman_auth_file_mode }} auth.json owned by
+      {{ podman_auth_user }} on {{ inventory_hostname }}.
+  when:
+    - podman_auth_username | length > 0
+    - podman_auth_password | length > 0
+
+- name: Verify Podman resolves registry login from persistent auth.json
+  become: true
+  become_user: "{{ podman_auth_user }}"
+  ansible.builtin.command:
+    argv:
+      - podman
+      - login
+      - --get-login
+      - "{{ podman_auth_registry }}"
+  register: podman_verify_login
+  changed_when: false
+  check_mode: false
+  when:
+    - podman_auth_username | length > 0
+    - podman_auth_password | length > 0
+
+- name: Assert Podman registry login matches expected user
+  ansible.builtin.assert:
+    that:
+      - podman_verify_login.stdout | trim == podman_auth_username
+    fail_msg: >-
+      Podman login for {{ podman_auth_registry }} returned
+      '{{ podman_verify_login.stdout | trim }}' instead of
+      '{{ podman_auth_username }}' on {{ inventory_hostname }}.
+  when:
+    - podman_auth_username | length > 0
+    - podman_auth_password | length > 0
+
+- name: Verify live registry authentication against /v2/
+  no_log: true
+  ansible.builtin.uri:
+    url: "https://{{ podman_auth_registry }}/v2/"
+    method: GET
+    url_username: "{{ podman_auth_username }}"
+    url_password: "{{ podman_auth_password }}"
+    force_basic_auth: true
+    status_code: 200
+    timeout: 15
+  check_mode: false
+  when:
+    - podman_auth_username | length > 0
+    - podman_auth_password | length > 0
+

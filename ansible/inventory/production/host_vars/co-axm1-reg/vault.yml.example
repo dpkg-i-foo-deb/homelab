@@ -1,0 +1,27 @@
+# Copy to ansible/inventory/production/host_vars/co-axm1-reg/vault.yml,
+# populate values locally on bastion, and encrypt with:
+#   ansible-vault encrypt ansible/inventory/production/host_vars/co-axm1-reg/vault.yml
+#
+# Never commit plaintext secrets to git.
+
+# Upstream sync credentials (moved out of inline !vault blocks in registry.yml)
+registry_dockerhub_user: "REPLACE_ME"
+registry_dockerhub_pass: "REPLACE_ME"
+registry_quay_user: "REPLACE_ME"
+registry_quay_pass: "REPLACE_ME"
+
+# Zot htpasswd entries (generate with: htpasswd -nbB -C 12 <user> <password>)
+# During rotation, keep the legacy homelab_registry_user entry alongside new
+# pull/builder entries so live containers never lose access, then remove it.
+registry_htpasswd_entries:
+  - user: "pull"
+    hash: "$2y$12$REPLACE_WITH_BCRYPT_COST_12_HASH"
+  - user: "builder"
+    hash: "$2y$12$REPLACE_WITH_BCRYPT_COST_12_HASH"
+  # Optional dual-entry transition line (remove after fleet cutover):
+  # - user: "REPLACE_WITH_LEGACY_USER"
+  #   hash: "$2y$12$REPLACE_WITH_NEW_OR_EXISTING_HASH"
+
+# RBAC account names (matches templates/zot/config.json.j2 when registry_rbac_enabled: true)
+registry_pull_user: "pull"
+registry_builder_user: "builder"

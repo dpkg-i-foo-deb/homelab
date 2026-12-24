@@ -10,8 +10,20 @@
     "
   }
 
-  import logging harbor.log
+  import logging zot.log
   import error_handler
   import letsencrypt_cloudflare_dns
-  import proxy https://{{ lan_prefix }}.{{ registry_host }}.{{ internet_host }}
+  encode {
+    zstd better
+    gzip 6
+  }
+  reverse_proxy http://{{ hostvars['de-fsn1-reg']['ansible_host'] }}:5000 http://{{ hostvars['co-axm1-reg']['ansible_host'] }}:5000 {
+    lb_policy first
+    lb_try_duration 10s
+    health_uri /v2/
+    health_status 401
+    health_interval 15s
+    health_timeout 5s
+    fail_duration 30s
+  }
 }

@@ -10,6 +10,7 @@
     memory: '{{ quadlet_service_definition.memory | default(omit) }}'
     cpus: '{{ quadlet_service_definition.cpus | default(omit) }}'
     state: quadlet
+    log_driver: "{{ quadlet_service_definition.log_driver | default('journald') }}"
     quadlet_filename: '{{ quadlet_service_definition.filename | default(quadlet_service_definition.name, true) }}'
     ports: >-
       {{ omit

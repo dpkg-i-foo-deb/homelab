@@ -79,6 +79,15 @@ resource "incus_instance" "dns_hetzner" {
     }
   }
 
+  device {
+    name = "journal"
+    type = "disk"
+    properties = {
+      path   = "/var/log/journal"
+      source = "tmpfs:"
+    }
+  }
+
 }
 
 

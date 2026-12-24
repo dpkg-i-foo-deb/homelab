@@ -3,23 +3,13 @@
   tags:
     - termix-deploy
   tasks:
-    - name: Login to homelab registry - Public Internet
-      ansible.builtin.import_role:
-        name: dpkg_i_foo_deb.homelab.podman
-        tasks_from: login
-      vars:
-        podman_login_registry: '{{ registry_host }}.{{ internet_host }}:443'
-        podman_login_user: '{{ homelab_registry_user }}'
-        podman_login_pass: '{{ homelab_registry_pass }}'
-        podman_user: '{{ container_user }}'
-
     - name: Deploy Termix
       ansible.builtin.import_role:
         name: dpkg_i_foo_deb.homelab.quadlet_service
       vars:
         quadlet_service_definition:
           name: termix
-          image: '{{ registry_host }}.{{ internet_host }}:443/ghcr/termix-ssh/termix:latest'
+          image: '{{ registry_host }}.{{ internet_host }}/ghcr/termix-ssh/termix:latest'
           user: '{{ container_user }}'
           ports: '8080:8080'
           volumes:
@@ -27,3 +17,28 @@
               dest: '/app/data:z'
           env:
             PORT: '8080'
+
+  post_tasks:
+    - name: Verify Termix can reach Keycloak OIDC discovery endpoint over OVN
+      ansible.builtin.uri:
+        url: 'https://{{ auth_host }}.{{ internet_host }}/realms/{{ homelab_realm }}/.well-known/openid-configuration'
+        method: GET
+        status_code: 200
+        timeout: 10
+        return_content: false
+      changed_when: false
+      tags:
+        - verify
+      when: not ansible_check_mode
+
+    - name: Verify Termix responds locally on port 8080
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:8080'
+        method: GET
+        status_code: 200
+        timeout: 10
+        return_content: false
+      changed_when: false
+      tags:
+        - verify
+      when: not ansible_check_mode

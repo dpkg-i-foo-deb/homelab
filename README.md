@@ -93,7 +93,7 @@ flowchart LR
 
 ## 2. Ingress & Split-Horizon DNS Flow
 
-External and home LAN traffic enters exclusively through chained native `incus_network_forward` resources (zero custom `nftables` rules). Blocky DNS uses literal-IP DoH upstreams and serves split-horizon answers for `co-axm1` services so LAN/VPN clients hit Caddy via `192.168.8.10` while internal OVN containers reach `10.0.5.10` directly (preserving `registry.baremetalcloud.org:5000` pulls).
+External and home LAN traffic enters exclusively through chained native `incus_network_forward` resources (zero custom `nftables` rules). Blocky DNS uses literal-IP DoH upstreams and serves split-horizon answers for `co-axm1` services so LAN/VPN clients hit Caddy via `192.168.8.10` while internal OVN containers reach `10.0.5.10` directly (serving `registry.baremetalcloud.org` over canonical HTTPS `:443`).
 
 ```mermaid
 flowchart LR
@@ -182,7 +182,8 @@ flowchart TB
       sec["de-fsn1-sec (10.0.254.10) · Vaultwarden · Keycloak · Postgres"]
       km["de-fsn1-km (10.0.254.11) · TriliumNext · oauth2-proxy"]
       vpn["de-fsn1-vpn (10.0.254.12) · Headscale"]
-      ddns["dns-hetzner (10.0.254.5) · OpenTofu only"]
+      dreg["de-fsn1-reg (10.0.254.13) · Zot Registry (HA Sync)"]
+      ddns["de-fsn1-dns-lab (10.0.254.5) · Blocky DNS (OVN → 10.0.253.10)"]
     end
   end
 ```
@@ -241,7 +242,7 @@ flowchart LR
 | Site | Inventory Hostname | Network | IP | Services |
 | --- | --- | --- | --- | --- |
 | `co-axm1` | `co-axm1-media` | `trusted` | `10.0.0.13` | Navidrome, Immich (server + ML + DB/cache) |
-| `co-axm1` | `co-axm1-reg` | `trusted` | `10.0.0.14` | Zot container registry |
+| `co-axm1` | `co-axm1-reg` | `trusted` | `10.0.0.14` | Zot container registry (active-active sync w/ `de-fsn1-reg`) |
 | `co-axm1` | `co-axm1-code` | `trusted` | `10.0.0.15` | `code-server`, `oauth2-proxy` |
 | `co-axm1` | `co-axm1-bastion` | `management` | `10.0.1.10` | Ansible control workspace, OpenTofu state |
 | `co-axm1` | `co-axm1-ci` | `management` | `10.0.1.11` | Woodpecker CI server + agent |
@@ -254,10 +255,11 @@ flowchart LR
 | `de-fsn1` | `de-fsn1-remote` | `management` | `10.0.251.10` | Termix |
 | `de-fsn1` | `de-fsn1-mon` | `management` | `10.0.251.11` | Gatus |
 | `de-fsn1` | `de-fsn1-proxy` | `dmz` | `10.0.253.10` | Caddy (`vps`), Promtail |
-| `de-fsn1` | `dns-hetzner` *(OpenTofu only)* | `trusted` | `10.0.254.5` | Pending Ansible/Blocky enrollment |
+| `de-fsn1` | `de-fsn1-dns-lab` *(Incus: `dns-hetzner`)* | `trusted` | `10.0.254.5` | Blocky DNS (OVN → `10.0.253.10`, enforced on `dmz`/`management`/`trusted`) |
 | `de-fsn1` | `de-fsn1-sec` | `trusted` | `10.0.254.10` | Vaultwarden, Keycloak, PostgreSQL |
 | `de-fsn1` | `de-fsn1-km` | `trusted` | `10.0.254.11` | TriliumNext, `oauth2-proxy` |
 | `de-fsn1` | `de-fsn1-vpn` | `trusted` | `10.0.254.12` | Headscale |
+| `de-fsn1` | `de-fsn1-reg` | `trusted` | `10.0.254.13` | Zot container registry (active-active sync w/ `co-axm1-reg`) |
 
 ### Active `incus_network_forward` Rules
 

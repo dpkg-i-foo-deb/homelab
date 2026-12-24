@@ -6,6 +6,10 @@
   "quay.io": {
     "username": "{{ registry_quay_user }}",
     "password": "{{ registry_quay_pass }}"
-  }
+  }{% if registry_peer_host | default('') | length > 0 and registry_peer_pass | default('') | length > 0 %},
+  "{{ registry_peer_host }}": {
+    "username": "{{ registry_peer_user | default('pull') }}",
+    "password": "{{ registry_peer_pass }}"
+  }{% endif %}
 }
 

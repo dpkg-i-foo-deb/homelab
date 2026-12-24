@@ -87,6 +87,15 @@ resource "incus_instance" "dns_home" {
     }
   }
 
+  device {
+    name = "journal"
+    type = "disk"
+    properties = {
+      path   = "/var/log/journal"
+      source = "tmpfs:"
+    }
+  }
+
 }
 
 resource "incus_instance" "dns_vpn" {
@@ -160,6 +169,15 @@ resource "incus_instance" "dns_vpn" {
     }
   }
 
+  device {
+    name = "journal"
+    type = "disk"
+    properties = {
+      path   = "/var/log/journal"
+      source = "tmpfs:"
+    }
+  }
+
 }
 
 resource "incus_instance" "dns_homelab" {
@@ -229,6 +247,15 @@ resource "incus_instance" "dns_homelab" {
     type = "disk"
     properties = {
       path   = "/var/tmp"
+      source = "tmpfs:"
+    }
+  }
+
+  device {
+    name = "journal"
+    type = "disk"
+    properties = {
+      path   = "/var/log/journal"
       source = "tmpfs:"
     }
   }

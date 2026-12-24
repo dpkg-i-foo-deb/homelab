@@ -26,6 +26,7 @@
   "http": {
     "address": "0.0.0.0",
     "port": "5000",
+    "externalUrl": "https://{{ registry_host }}.{{ internet_host }}",
     "compat": [
       "docker2s2"
     ],
@@ -33,11 +34,53 @@
       "failDelay": 5,
       "htpasswd": {
         "path": "/etc/zot/htpass"
+      }{% if registry_oidc_enabled | default(false) | bool %},
+      "apikey": true,
+      "openid": {
+        "providers": {
+          "oidc": {
+            "name": "Keycloak",
+            "issuer": "https://{{ auth_host }}.{{ internet_host }}/realms/{{ homelab_realm }}",
+            "credentialsFile": "/etc/zot/oidc-credentials.json",
+            "scopes": [
+              "openid",
+              "profile",
+              "email"
+            ]
+          }
+        }
+      }{% endif %}
+    }{% if registry_rbac_enabled | default(false) | bool %},
+    "accessControl": {
+      "repositories": {
+        "**": {
+          "policies": [
+            {
+              "users": [
+                "{{ registry_pull_user }}"
+              ],
+              "actions": [
+                "read"
+              ]
+            },
+            {
+              "users": [
+                "{{ registry_builder_user }}"
+              ],
+              "actions": [
+                "read",
+                "create",
+                "update",
+                "delete"
+              ]
+            }
+          ]
+        }
       }
-    }
+    }{% endif %}
   },
   "log": {
-    "level": "debug"
+    "level": "info"
   },
   "extensions": {
     "search": {
@@ -51,6 +94,10 @@
     },
     "mgmt": {
       "enable": true
+    },
+    "scrub": {
+      "enable": true,
+      "interval": "168h"
     },
     "sync": {
       "enable": true,
@@ -107,7 +154,28 @@
               "destination": "/lscr"
             }
           ]
-        }
+        }{% if registry_peer_url | default('') | length > 0 %},
+        {
+          "urls": [
+            "{{ registry_peer_url }}"
+          ],
+          "onDemand": false,
+          "tlsVerify": false,
+          "pollInterval": "5m",
+          "maxRetries": 3,
+          "retryDelay": "30s",
+          "content": [
+            {
+              "prefix": "caddy-bmc"
+            },
+            {
+              "prefix": "code-server-bmc"
+            },
+            {
+              "prefix": "ansible-woodpecker"
+            }
+          ]
+        }{% endif %}
       ]
     }
   }

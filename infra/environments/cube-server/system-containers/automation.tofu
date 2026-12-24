@@ -60,6 +60,15 @@ resource "incus_instance" "automation" {
       source = "tmpfs:"
     }
   }
+
+  device {
+    name = "journal"
+    type = "disk"
+    properties = {
+      path   = "/var/log/journal"
+      source = "tmpfs:"
+    }
+  }
 }
 
 

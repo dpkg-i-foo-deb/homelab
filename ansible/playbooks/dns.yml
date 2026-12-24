@@ -34,6 +34,15 @@
         group: 'root'
         mode: '0644'
 
+    - name: Map registry hostname to internal Caddy IP in /etc/hosts on LAN/VPN-facing DNS servers
+      become: true
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        regexp: '\s{{ (registry_host ~ "." ~ internet_host) | regex_escape() }}(\s|$)'
+        line: "{{ hostvars['co-axm1-proxy']['ansible_host'] }} {{ registry_host }}.{{ internet_host }}"
+        state: present
+      when: blocky_reverse_proxy_target == hostvars['co-axm1-hv-01']['ansible_host']
+
 - name: Configure DNS Servers
   hosts: dns_servers
   tasks:

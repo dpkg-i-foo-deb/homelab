@@ -1,0 +1,26 @@
+# Copy to ansible/inventory/production/host_vars/de-fsn1-reg/vault.yml,
+# populate values locally on bastion, and encrypt with:
+#   ansible-vault encrypt ansible/inventory/production/host_vars/de-fsn1-reg/vault.yml
+#
+# Never commit plaintext secrets to git.
+
+# Upstream sync credentials (same DockerHub/Quay accounts as co-axm1-reg)
+registry_dockerhub_user: "REPLACE_ME"
+registry_dockerhub_pass: "REPLACE_ME"
+registry_quay_user: "REPLACE_ME"
+registry_quay_pass: "REPLACE_ME"
+
+# Optional peer Zot sync credentials (use the peer's read-only pull user/pass)
+registry_peer_user: "pull"
+registry_peer_pass: "REPLACE_ME"
+
+# Zot htpasswd entries (generate with: htpasswd -nbB -C 12 <user> <password>)
+registry_htpasswd_entries:
+  - user: "pull"
+    hash: "$2y$12$REPLACE_WITH_BCRYPT_COST_12_HASH"
+  - user: "builder"
+    hash: "$2y$12$REPLACE_WITH_BCRYPT_COST_12_HASH"
+
+# RBAC account names (matches templates/zot/config.json.j2 when registry_rbac_enabled: true)
+registry_pull_user: "pull"
+registry_builder_user: "builder"

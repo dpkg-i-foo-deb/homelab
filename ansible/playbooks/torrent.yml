@@ -1,23 +1,13 @@
 - name: Configure torrenting virtual machine
   hosts: torrent
   tasks:
-    - name: Login to homelab registry
-      ansible.builtin.import_role:
-        name: dpkg_i_foo_deb.homelab.podman
-        tasks_from: login
-      vars:
-        podman_login_registry: '{{ registry_host }}.{{ internet_host }}:5000'
-        podman_login_user: '{{ homelab_registry_user }}'
-        podman_login_pass: '{{ homelab_registry_pass }}'
-        podman_user: '{{ container_user }}'
-
     - name: Deploy Qbittorrent
       ansible.builtin.import_role:
         name: dpkg_i_foo_deb.homelab.quadlet_service
       vars:
         quadlet_service_definition:
           name: qbittorrent
-          image: '{{ registry_host }}.{{ internet_host }}:5000/lscr/linuxserver/qbittorrent:latest'
+          image: '{{ registry_host }}.{{ internet_host }}/lscr/linuxserver/qbittorrent:latest'
           registry_user: '{{ homelab_registry_user }}'
           registry_pass: '{{ homelab_registry_pass }}'
           user: '{{ container_user }}'

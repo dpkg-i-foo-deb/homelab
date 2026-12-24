@@ -47,15 +47,18 @@ write_files:
       X11Forwarding no
       PrintMotd no
       Subsystem	sftp	/usr/lib/openssh/sftp-server
-  # Make systemd journal volatile
-  - path: /etc/systemd/journald.conf
+  # /var/log/journal is mounted on tmpfs (zero NVMe writes); Storage=persistent
+  # enables native SplitMode=uid (user-<uid>.journal) for non-root journalctl --user.
+  - path: /etc/systemd/journald.conf.d/10-homelab.conf
     content: |
       [Journal]
-      Storage=volatile
+      Storage=persistent
+      SplitMode=uid
       SystemMaxUse=100M
 
 # Kill timers that aren't so much useful on system containers and VMs
 runcmd:
+  - systemd-tmpfiles --create --prefix /var/log/journal
   - systemctl restart systemd-journald
   - systemctl disable --now apt-daily.timer
   - systemctl disable --now apt-daily-upgrade.timer

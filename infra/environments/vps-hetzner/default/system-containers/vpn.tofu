@@ -61,4 +61,13 @@ resource "incus_instance" "vpn" {
     }
   }
 
+
+  device {
+    name = "journal"
+    type = "disk"
+    properties = {
+      path   = "/var/log/journal"
+      source = "tmpfs:"
+    }
+  }
 }

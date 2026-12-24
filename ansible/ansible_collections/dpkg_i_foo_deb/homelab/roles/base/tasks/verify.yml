@@ -89,3 +89,61 @@
       Stale route matching retired subnet {{ item }} still present on
       {{ inventory_hostname }}.
   loop: "{{ base_forbidden_route_prefixes }}"
+
+- name: Stat homelab journald drop-in configuration
+  ansible.builtin.stat:
+    path: /etc/systemd/journald.conf.d/10-homelab.conf
+  register: base_verify_journald_dropin
+
+- name: Verify homelab journald drop-in is present
+  ansible.builtin.assert:
+    that:
+      - base_verify_journald_dropin.stat.exists
+    fail_msg: >-
+      Missing /etc/systemd/journald.conf.d/10-homelab.conf on {{ inventory_hostname }}.
+
+- name: Check filesystem type of /var/log/journal
+  become: true
+  ansible.builtin.command:
+    argv:
+      - findmnt
+      - -no
+      - FSTYPE
+      - /var/log/journal
+  register: base_verify_journal_fstype
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Verify /var/log/journal is mounted on tmpfs (zero NVMe writes)
+  ansible.builtin.assert:
+    that:
+      - "(base_verify_journal_fstype.stdout | trim) == 'tmpfs'"
+    fail_msg: >-
+      /var/log/journal is not mounted as tmpfs on {{ inventory_hostname }}
+      (found: '{{ base_verify_journal_fstype.stdout | trim }}'). Apply OpenTofu
+      tmpfs device on /var/log/journal first.
+
+- name: Verify {{ container_user }} can query journald without root
+  become: true
+  become_user: "{{ container_user }}"
+  ansible.builtin.command:
+    argv:
+      - journalctl
+      - --user
+      - -n
+      - "1"
+      - --no-pager
+  register: base_verify_journalctl_user
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
+- name: Assert journalctl --user succeeded cleanly for {{ container_user }}
+  ansible.builtin.assert:
+    that:
+      - base_verify_journalctl_user.rc == 0
+      - "'No journal files were found' not in (base_verify_journalctl_user.stderr | default(''))"
+    fail_msg: >-
+      journalctl --user failed for {{ container_user }} on {{ inventory_hostname }}:
+      {{ base_verify_journalctl_user.stderr | default('') | trim }}.
