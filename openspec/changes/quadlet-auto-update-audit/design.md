@@ -52,9 +52,11 @@ Run read-only diagnostics on `remote` to attribute the failure to trigger, auth,
 `localhost/caddy-custom:latest` cannot use `registry` policy; resolve by switching to `caddy-bmc` from Zot or `AutoUpdate=local` with a rebuild (decide during implementation after reading `reverse_proxy.yml` §124).
 
 ### D5. Verification layers
-1. `roles/podman/tasks/verify.yml`: timer enabled + active; drop-in present.
-2. `roles/quadlet_service/tasks/verify.yml` (new, imported with `tags: [verify]`): the generated `~/.config/containers/systemd/<name>.container` contains `AutoUpdate=`; `podman auto-update --dry-run --format '{{.Unit}} {{.Updated}}'` exits 0 (proves auth + registry reachability without restarting anything).
-3. `scripts/audit_podman_auto_update.sh`: fleet-wide human-readable report run from each hypervisor via `incus exec`.
+1. `roles/podman/tasks/verify.yml`: native `ansible.builtin.systemd_service` (`scope: user`) asserts `UnitFileState == 'enabled'` and `ActiveState == 'active'`; drop-in present. *(Replaces the initial `command: systemctl --user` draft fixed in `d981ceb`, which lost `XDG_RUNTIME_DIR` under `become_user:` and silenced stderr via `failed_when: false`.)*
+2. `roles/quadlet_service/tasks/verify.yml` (imported with `tags: [verify]`): strictly native (`getent`, `slurp`, `assert`) verifying the generated `~/.config/containers/systemd/<name>.container` contains `AutoUpdate=`.
+3. `scripts/audit_podman_auto_update.sh`: fleet-wide human-readable report (including `podman auto-update --dry-run`) run from each hypervisor via `incus exec`.
+
+Pre-existing `roles/podman/tasks/main.yml` `loginctl enable-linger` task uses justified list-form `argv:` with `creates: /var/lib/systemd/linger/{{ container_user }}` (no native module exists).
 
 ### D6. Scheduled rebuilds
 Add a Woodpecker `cron` trigger to `.woodpecker/build-images.yaml` (weekly, e.g., Sunday 02:00) so homelab-built images pick up base-image fixes before the auto-update window.

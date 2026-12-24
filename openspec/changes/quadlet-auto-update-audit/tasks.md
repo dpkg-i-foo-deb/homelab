@@ -19,9 +19,10 @@
 ## 2. Role-Owned Enforcement
 
 - [x] 2.1 In `roles/podman/`, enable and start `podman-auto-update.timer` (`scope: user`) for `container_user`, with drop-in `~/.config/systemd/user/podman-auto-update.timer.d/10-homelab.conf` (`04:00` + `2h` jitter, `Persistent=true`) and a daemon-reload handler.
-- [x] 2.2 Extend `roles/podman/tasks/verify.yml`: timer enabled + active and drop-in present.
-- [x] 2.3 Add `roles/quadlet_service/tasks/verify.yml` (imported from `tasks/main.yml` with `tags: [verify]`, `when: not ansible_check_mode`): generated `.container` file contains `AutoUpdate=`.
+- [x] 2.2 Extend `roles/podman/tasks/verify.yml`: timer enabled + active and drop-in present *(uses native `ansible.builtin.systemd_service` with `scope: user`, fixed in `d981ceb`)*.
+- [x] 2.3 Add `roles/quadlet_service/tasks/verify.yml` (imported from `tasks/main.yml` with `tags: [verify]`, `when: not ansible_check_mode`): strictly native (`getent`, `slurp`, `assert`) verifying generated `.container` file contains `AutoUpdate=` *(`podman auto-update --dry-run` lives in `scripts/audit_podman_auto_update.sh`)*.
 - [ ] 2.4 Re-enable `force: true` (or equivalent digest check) in `roles/quadlet_service/tasks/image.yml` only if §0 shows Ansible runs should refresh images; otherwise document why the timer alone is sufficient.
+- [x] 2.5 Harden pre-existing `roles/podman/tasks/main.yml` `loginctl enable-linger` task with justification comment, list-form `argv:`, and `creates: /var/lib/systemd/linger/{{ container_user }}`.
 
 ## 3. Zot Freshness
 
@@ -46,6 +47,7 @@
 - [ ] 6.2 Canary: apply to `remote` only, then trigger `systemctl --user start podman-auto-update.service` and confirm Termix runs the upstream digest.
 - [ ] 6.3 Roll out `base.yml` + all service playbooks fleet-wide; run `--tags verify` everywhere.
 - [ ] 6.4 Re-run `scripts/audit_podman_auto_update.sh` on both hypervisors: zero inactive timers, zero failed runs, zero digest drift after one window.
+- [x] 6.5 Audit branch diff for any unapproved `ansible.builtin.command` / `shell` or silent `failed_when: false` *(verified: zero new `command`/`shell` remain on branch; `d981ceb` switched timer check to native `systemd_service`; pre-existing `loginctl` hardened with `argv:` + `creates:`)*.
 
 ## 7. Documentation & Archive
 
