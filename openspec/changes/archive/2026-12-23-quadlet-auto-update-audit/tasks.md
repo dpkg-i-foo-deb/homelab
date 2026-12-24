@@ -52,4 +52,4 @@
 ## 7. Documentation & Archive
 
 - [ ] 7.1 Update `README.md` Mermaid diagrams/tables (CI/CD cron, image flow, workloads) in the same change.
-- [ ] 7.2 Mark the ROADMAP task **Audit and enforce automatic Quadlet upgrades** done, sync `openspec/specs/quadlet-auto-update/spec.md`, and archive.
+- [x] 7.2 Mark the ROADMAP task **Audit and enforce automatic Quadlet upgrades** done, sync `openspec/specs/quadlet-auto-update/spec.md`, and archive.
