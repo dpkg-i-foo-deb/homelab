@@ -11,12 +11,12 @@ Application databases and object storage are currently fragmented or single-node
   - `de-fsn1`: `data` = **`10.0.250.0/24`** (right before `management` `10.0.251.0/24`; avoids retired `10.0.252.0/24`, `wg-ovn` `10.250.0.0/24`, and `wg-rescue` `10.255.0.0/24`).
   - Cross-site peering via standard `ovn-ic: data`, plus local peerings to `trusted`, `management`, and `monitoring` (and `dns` on `co-axm1`).
   - Prepared for strict default-deny OVN ACLs (app ports from authorized subnets only; replication strictly intra-`data`; SSH `22` only from `management`).
-- **Two dedicated datastore system containers (canonical naming schema):**
-  - **`co-axm1-db-01`** (`10.0.3.10`, `2 CPUs / 50% / 4 GiB`, dedicated data volumes).
-  - **`de-fsn1-db-01`** (`10.0.250.10`, `1–2 CPUs / 50% / 1 GiB` — offset by migrating Postgres out of `de-fsn1-sec` so `de-fsn1-sec` drops from `1536 MiB` → `1024 MiB`, preserving the `7.00 GiB` budget on `7.6 GiB` host).
-- **100% FOSS, zero-paywall, Podman Quadlet datastore stack (no Kubernetes, no CockroachDB BSL):**
+- **Two dedicated datastore system containers (canonical naming schema, backed by `virt-main` on both sites):**
+  - **`co-axm1-db-01`** (`10.0.3.10`, `2 CPUs / 60% / 4 GiB`, `virt-main` volumes `co-axm1-db-01-{pg,garage}`).
+  - **`de-fsn1-db-01`** (`10.0.250.10`, `1 CPU / 50% / 1 GiB`, `virt-main` volumes `de-fsn1-db-01-{pg,garage}` — offset by migrating Postgres out of `de-fsn1-sec` so `de-fsn1-sec` drops from `1536 MiB` → `1024 MiB`).
+- **100% FOSS, zero-paywall, Podman Quadlet datastore stack (no Kubernetes, no Docker, no CockroachDB BSL, no MongoDB SSPL, no MinIO stripped community):**
   - **Garage (AGPL-3.0):** Distributed S3-compatible object storage across both sites (`rf=2` in Phase 1; `rf=3` with optional 3rd witness in Phase 2).
-  - **PostgreSQL 19 (PostgreSQL License):** Primary on `de-fsn1-db-01` (lowest latency for Keycloak/Vaultwarden/Trilium) + async streaming replica on `co-axm1-db-01` + **pgBackRest (MIT)** continuous WAL archiving & backups to Garage S3.
+  - **PostgreSQL 19 (PostgreSQL License):** Primary on `de-fsn1-db-01` (lowest latency for Keycloak/Vaultwarden/Trilium) + async streaming replica on `co-axm1-db-01` + **pgBackRest (MIT)** continuous WAL archiving & backups to Garage S3. Use `JSONB` + GIN if document storage is ever needed (or **FerretDB** Apache-2.0 if wire compatibility is strictly required).
   - **Future Phase 2 (true auto-failover):** Add a tiny 3rd-zone witness VPS (`etcd` + Garage metadata node) to enable **Patroni + etcd (MIT/Apache-2.0)** automatic zero-split-brain failover and `rf=3` Garage writes.
 - **No app migrations in Phase 1:** Stand up the `data` tier alongside existing databases first (parallel, zero-reinstall migration rule), verify replication/backups, then migrate apps one at a time in follow-up changes (Keycloak first, then Vaultwarden/others).
 
