@@ -1,8 +1,20 @@
 # Design: Resource Limits, `cloud-init` Review & `monitoring` Rename
 
-## 1. Verified Incus Semantics (no guessing)
+## 1. Verified Incus Semantics (from official docs: `linuxcontainers.org/incus/docs/main/reference/instance_options/`)
 
-- **`limits.cpu` + `limits.cpu.allowance`**: `limits.cpu` sets the visible processor count (LXCFS `/proc/cpuinfo` & `nproc`). `limits.cpu.allowance` sets a hard CFS-bandwidth quota as a percentage (e.g., `limits.cpu = 1` + `limits.cpu.allowance = "10%"` = **0.1 of one core**; `limits.cpu = 2` + `limits.cpu.allowance = "50%"` = ~1 core burstable across 2 threads).
+- **`limits.cpu` (`cpuset` controller)**:
+  - Integer count (e.g., `2`) triggers **dynamic load-balancing across host cores** (rebalanced on every start/stop/hotplug) and scopes LXCFS `/proc/cpuinfo` & `nproc`. Range/list syntax (e.g., `"0-3"`) pins to specific physical cores.
+  - Overcommitting integer counts across containers is safe; it only limits how many cores each container can spread threads across.
+- **`limits.cpu.allowance` (`cpu` controller — TWO distinct modes)**:
+  - **Percentage mode (e.g., `"50%"`) = SOFT limit (`cpu.weight` / shares)**: Applied **only under contention** to compute relative scheduler weight among instances sharing the same CPU(s). When the host is idle, a container with `"10%"` can still burst to a full core!
+  - **Time-slice mode (e.g., `"25ms/100ms"`, `"100ms/100ms"`, `"200ms/100ms"`) = HARD limit (CFS quota / `cpu.max`)**: Relative to **one CPU worth of time** (`100ms/100ms` = 1 core max, `200ms/100ms` = 2 cores max).
+  - **Official guidance:** *"if you use `limits.cpu.allowance` with a time limit, you should avoid using `limits.cpu` in addition, because that puts a lot of constraints on the scheduler and might lead to less efficient allocations."*
+  - All containers in this repo currently use **percentage mode** (soft shares), which is ideal for bursty homelab workloads.
+- **`limits.cpu.priority` (`cpu` controller, `0–10`, default `10` = max)**: Scheduler tie-breaker when containers sharing CPUs have equal `%` allowances. Currently unset everywhere (all equal at `10`).
+- **Memory (`limits.memory`, `limits.memory.enforce`, `limits.memory.oom_priority`)**:
+  - `limits.memory.enforce` defaults to **`hard`** (cgroup v2 `memory.max` — cannot exceed limit). `soft` allows bursting when host RAM is free.
+  - `limits.memory.swap.priority` has **no effect on cgroup v2**.
+  - `limits.memory.oom_priority` (`-1000` to `1000`, default `0`): negative values protect critical infrastructure (e.g., DNS, `reverse-proxy`, `bastion`) from the OOM killer.
 - **`source = "tmpfs:"` memory accounting (`lxc/incus#1822`)**: Writes to a `tmpfs:` disk device are **NOT** counted toward `limits.memory`. Every `tmpfs:` mount therefore **must** carry an explicit `size=` cap so worst-case memory is bounded (`limits.memory + sum(tmpfs size)`).
 - **Stopping before `tmpfs:` device changes**: Incus rejects adding/updating `tmpfs:` devices on running containers — stop targeted instances before `tofu apply -target=...`. The `lxc/incus` provider auto-starts them afterward.
 
