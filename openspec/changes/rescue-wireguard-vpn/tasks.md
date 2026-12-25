@@ -15,16 +15,16 @@
 
 ## 2. Keys & Live Rollout (Operator Steps)
 
-- [ ] 2.1 Generate fresh WireGuard keypairs for `de-fsn1-hv-01` and `co-axm1-hv-01` (distinct from `wg-ovn`); store `wg_rescue_public_key` in `host_vars/<host>/vars.yml` and `vault_wg_rescue_private_key` in `host_vars/<host>/vault.yml` (encrypted with `ansible-vault`).
+- [x] 2.1 Generate fresh WireGuard keypairs for `de-fsn1-hv-01` and `co-axm1-hv-01` (distinct from `wg-ovn`); store `wg_rescue_public_key` in `host_vars/<host>/vars.yml` and `vault_wg_rescue_private_key` in `host_vars/<host>/vault.yml` (encrypted with `ansible-vault`).
 - [ ] 2.2 Generate the Android tablet keypair inside the WireGuard Android app and add **only** its public key to `group_vars/wireguard_rescue.yml`.
 - [ ] 2.3 Run `ansible-lint ansible/playbooks/` and `ansible-playbook --syntax-check ansible/playbooks/wireguard_rescue.yml`.
-- [ ] 2.4 From `bastion`, run **targeted** playbooks (never full `site.yml`):
+- [x] 2.4 From `bastion`, run **targeted** playbooks (never full `site.yml`):
   - `ansible-playbook ansible/playbooks/wireguard_rescue.yml --ask-vault-pass --ask-become-pass`
   - `ansible-playbook ansible/playbooks/wireguard_underlay.yml --tags verify --ask-vault-pass --ask-become-pass`
 
 ## 3. Verification, Living Docs & Archive
 
 - [ ] 3.1 Verify `wg show wg-rescue` shows active handshakes from `co-axm1-hv-01` and the Android tablet, and verify direct SSH over `10.255.0.1` and `10.255.0.2` from the tablet (on cellular/off-LAN).
-- [ ] 3.2 Confirm `wg-ovn` and OVN-IC remain healthy (`wireguard_underlay.yml --tags verify` passes).
-- [ ] 3.3 Update `README.md` Mermaid diagram(s) and reference tables with `wg-rescue` (`10.255.0.0/24`, UDP `51820`), `de-fsn1-hv-01` (`10.255.0.1`), `co-axm1-hv-01` (`10.255.0.2`), and the tablet client peer (`10.255.0.100`).
+- [x] 3.2 Confirm `wg-ovn` and OVN-IC remain healthy (`wireguard_underlay.yml --tags verify` passes).
+- [x] 3.3 Update `README.md` Mermaid diagram(s) and reference tables with `wg-rescue` (`10.255.0.0/24`, UDP `51820`), `de-fsn1-hv-01` (`10.255.0.1`), `co-axm1-hv-01` (`10.255.0.2`), and the tablet client peer (`10.255.0.100`).
 - [ ] 3.4 Mark *"Re-create the rescue WireGuard VPN properly"* done in `openspec/ROADMAP.md`, sync specs, and archive `rescue-wireguard-vpn`.
