@@ -55,6 +55,7 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
 ## OS, Performance & Observability
 
 - [ ] **Apply canonical hostname naming schema across every server** — set hostnames to match the naming schema and adjust bash prompts accordingly. *(Origin: `linux-bridge-2-ovn`)*
+- [ ] **Standardize timezone to `UTC` across all hypervisors and containers** — switch OS/cloud-init timezone from `America/Bogota` to `UTC` everywhere for clean log/metric correlation, and configure local timezone (`America/Bogota`) solely in the UI of the new monitoring tool (**Perses**).
 - [ ] **Trim systemd services in system containers** — audit running units, disable/remove unnecessary services, and update cloud-init templates accordingly. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Review and optimize `tmpfs` mounts in system containers** — move ephemeral/disposable mountpoints to RAM (`tmpfs`) to improve performance safely. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Enable ZRAM on both hypervisors** (`co-axm1-hv-01`, `de-fsn1-hv-01`) with safe, conservative defaults. *(Origin: `linux-bridge-2-ovn`)*

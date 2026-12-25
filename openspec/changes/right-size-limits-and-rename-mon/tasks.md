@@ -4,8 +4,8 @@
 
 ## 0. Live Baseline Measurements & Decisions
 
-- [ ] 0.1 On `de-fsn1-hv-01`: run `free -m`, `nproc`, and `incus info` / memory usage snapshot across all 8 containers (especially `registry` during/after Trivy scan, `security`, `remote`, and `reverse-proxy`).
-- [ ] 0.2 On `co-axm1-hv-01`: run `free -m`, `nproc`, and memory usage snapshot across all 11 containers (confirm `dns-*` RSS, `registry`, `automation`, `streaming`, `monitoring` disk contents).
+- [x] 0.1 On `de-fsn1-hv-01`: recorded live `nproc` (`4`), `free -h` (`7.6Gi` total / `4.2Gi` used / `3.4Gi` available / `0B` swap), and per-container `Memory (current)` in `design.md`.
+- [x] 0.2 On `co-axm1-hv-01`: recorded live `nproc` (`12`), `free -h` (`94Gi` total / `6.9Gi` used / `87Gi` available / `0B` swap), and per-container `Memory (current)` in `design.md`.
 - [x] 0.3 Confirm Open Questions 1–3 in `design.md` *(resolved: keep `America/Bogota`, enable `apt-daily.timer` + `apt-daily-upgrade.timer` with `unattended-upgrades`, keep `lock_passwd: false` for now)*.
 - [ ] 0.4 Back up anything needed from `monitoring` volumes on both sites before destroy/recreate (confirm Gatus/old data is disposable).
 
@@ -20,7 +20,7 @@
 
 - [ ] 2.1 Update `infra/environments/vps-hetzner/default/system-containers/*.tofu` (all 8 instances) with approved CPU, `limits.cpu.allowance`, `limits.memory`, explicit `size=` on every `tmpfs:` mount, and add missing `/tmp` + `/var/tmp` `tmpfs:` mounts on `vpn.tofu` and `reverse-proxy.tofu`.
 - [ ] 2.2 Update `infra/environments/cube-server/system-containers/*.tofu` (all 11 instances) with approved CPU, `limits.cpu.allowance`, `limits.memory`, and explicit `size=` on every `tmpfs:` mount.
-- [ ] 2.3 Run `./scripts/audit_tofu_limits.py` and confirm `de-fsn1` total ≤ `6.25 GiB` (no overcommit) and `co-axm1` leaves ≥ `30 GiB` headroom.
+- [ ] 2.3 Run `./scripts/audit_tofu_limits.py` and confirm `de-fsn1` total ≤ `7.00 GiB` (eliminates `8.93 GiB` overcommit) and `co-axm1` leaves ≥ `35 GiB` headroom.
 - [ ] 2.4 Validate both OpenTofu environments: `tofu -chdir=infra/environments/cube-server validate` and `tofu -chdir=infra/environments/vps-hetzner validate`.
 
 ## 3. Destroy & Rename `monitoring` Containers

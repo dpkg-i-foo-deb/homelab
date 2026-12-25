@@ -20,42 +20,46 @@
 
 ## 2. Current vs Proposed Resource Allocation
 
-### A. `de-fsn1-hv-01` (`vps-hetzner`) — Physical: **4 CPUs / 8 GiB RAM**
+### A. `de-fsn1-hv-01` (`vps-hetzner`) — Physical: **4 CPUs / 7.6 GiB usable RAM (`0B` swap)**
 
-Current total (from `./scripts/audit_tofu_limits.py`): **`15 vCPUs` | `9,144 MiB (8.93 GiB)` — 112% OVERCOMMIT!**
+Live host usage: **`4.2 GiB used / 3.4 GiB available`**. Current configured total: **`15 vCPUs` | `8.93 GiB` (117% OVERCOMMIT!)**.
 
-| Instance | Current CPU / Allow / RAM | Proposed CPU / Allow / RAM | Rationale |
-|---|---|---|---|
-| `dns-hetzner` (`10.0.254.5`) | `2` / `50%` / `512 MiB` | `1` / `50%` / `384 MiB` | Blocky Go binary (~100–200 MiB RSS + lists) |
-| `vpn` (`10.0.254.12`) | `2` / `10%` / `512 MiB` | `1` / `25%` / `384 MiB` | Headscale Go binary (~50–120 MiB); add `/tmp` & `/var/tmp` `tmpfs:` |
-| `knowledge` (`10.0.254.11`) | `2` / `50%` / `512 MiB` | `1` / `50%` / `512 MiB` | Trilium (Node.js) + oauth2-proxy |
-| `reverse-proxy` (`10.0.253.10`) | `2` / `20%` / `1500 MiB` | `2` / `50%` / `768 MiB` | Caddy + Coraza WAF (+ Promtail later); add `/tmp` & `/var/tmp` `tmpfs:` |
-| `security` (`10.0.254.10`) | `2` / `50%` / `1500 MiB` | `2` / `50%` / `1536 MiB` | **Keycloak (JVM) + PostgreSQL 19 + Vaultwarden** — needs steady RAM |
-| `registry` (`10.0.254.13`) | `2` / `80%` / `2 GiB` | `2` / `50%` / `1024 MiB` | Zot + Trivy DB scan spikes; verify live peak via `incus info` before lowering |
-| `remote` (`10.0.251.10`) | `2` / `unset` / `2 GiB` | `1` / `50%` / `768 MiB` | Termix (Node.js/SSH gateway); set explicit allowance |
-| `monitoring` → **`de-fsn1-mon`** (`10.0.251.11`) | `1` / `20%` / `512 MiB` | `1` / `50%` / `1024 MiB` | Gatus today + ready for Garage/OTel Collector/agent later |
-| **TOTAL** | **`15 vCPUs` \| `8.93 GiB`** | **`11 vCPUs` \| `6.25 GiB`** | **Leaves `1.75 GiB` (22%) for hypervisor OS, OVS/OVN, WireGuard, page cache** |
+| Instance | Live `Memory (current)` | Current CPU / Allow / RAM | Proposed CPU / Allow / RAM | Rationale |
+|---|---|---|---|---|
+| `dns-hetzner` (`10.0.254.5`) | `257.43 MiB` | `2` / `50%` / `512 MiB` | `1` / `50%` / `512 MiB` | Blocky + HaGeZi `ultimate.txt` (~2.5M domains; reload spikes possible — keep 2× live) |
+| `vpn` (`10.0.254.12`) | `265.95 MiB` | `2` / `10%` / `512 MiB` | `1` / `25%` / `512 MiB` | Headroom for future VPN replacement; add `/tmp` & `/var/tmp` `tmpfs:` |
+| `knowledge` (`10.0.254.11`) | `365.56 MiB` | `2` / `50%` / `512 MiB` | `1` / `50%` / `512 MiB` | Trilium (Node.js) + oauth2-proxy |
+| `reverse-proxy` (`10.0.253.10`) | `453.59 MiB` | `2` / `20%` / `1500 MiB` | `2` / `50%` / `768 MiB` | Caddy + Coraza WAF (+ collector later); add `/tmp` & `/var/tmp` `tmpfs:` |
+| `security` (`10.0.254.10`) | `1.13 GiB` | `2` / `50%` / `1500 MiB` | `2` / `50%` / `1536 MiB` | Keycloak (JVM) + PostgreSQL 19 + Vaultwarden |
+| `registry` (`10.0.254.13`) | `576.37 MiB` | `2` / `80%` / `2 GiB` | `2` / `50%` / `1024 MiB` | Zot + Trivy DB scan headroom |
+| `remote` (`10.0.251.10`) | **`1.36 GiB`** | `2` / `unset` / `2 GiB` | `1` / `50%` / **`1536 MiB`** | Raised from `768 MiB` draft after live measurement to prevent OOM |
+| `monitoring` → **`de-fsn1-mon`** (`10.0.251.11`) | `309.71 MiB` | `1` / `20%` / `512 MiB` | `1` / `50%` / `768 MiB` | Gatus + headroom for future Garage/collector agent |
+| *(disposable)* `ovn-test-de` | `109.26 MiB` | — | *(remove)* | Tracked separately on ROADMAP |
+| **TOTAL (8 managed)** | **`~4.7 GiB` sum*** | **`15 vCPUs` \| `8.93 GiB`** | **`11 vCPUs` \| `7.00 GiB` (6,912–7,168 MiB)** | **Drops overcommit by `1.93 GiB`; leaves `~0.6–0.8 GiB` strict buffer** *(note: `incus info` includes reclaimable page cache; enabling ZRAM on `de-fsn1-hv-01` later will add extra safety)* |
 
-> **Pre-apply gate (`tasks.md` 0.1):** Run `incus info` / `free -m` on `de-fsn1-hv-01` to verify **actual** peak RSS of `registry` (Trivy scans), `security` (JVM+Postgres), `remote`, and `reverse-proxy` before applying any reduction!
+> **Honest note on `de-fsn1` (`7.6 GiB` physical):** Because `remote` (`1.36 GiB`) and `security` (`1.13 GiB`) legitimately consume ~`2.5 GiB` on their own, lowering the hard sum to `6.25 GiB` without risking OOM isn't realistic right now. Setting **`7,168 MiB` (`7.00 GiB`)** — or `6,912 MiB` (`6.75 GiB`) if `de-fsn1-mon` stays at `512 MiB` until upgraded — eliminates the `8.93 GiB` overcommit safely while leaving real headroom.
 
-### B. `co-axm1-hv-01` (`cube-server`) — Physical: **12 CPUs / 96 GiB RAM**
+### B. `co-axm1-hv-01` (`cube-server`) — Physical: **12 CPUs / 94 GiB usable RAM (`0B` swap)**
 
-Current total (from `./scripts/audit_tofu_limits.py`): **`31 vCPUs` | `86.00 GiB` — only `10 GiB` headroom!**
+Live host usage: **`6.9 GiB used / 87 GiB available`**. Current configured total: **`31 vCPUs` | `86.00 GiB` (only `8–10 GiB` headroom)**.
 
-| Instance | Current CPU / Allow / RAM | Proposed CPU / Allow / RAM | Rationale |
-|---|---|---|---|
-| `dns-home` (`10.0.2.2`) | `2` / `50%` / `8 GiB` | `1` / `50%` / `1 GiB` | Blocky Go binary (~150 MiB); saves `7 GiB` |
-| `dns-vpn` (`10.0.2.4`) | `2` / `50%` / `8 GiB` | `1` / `50%` / `1 GiB` | Blocky Go binary (~150 MiB); saves `7 GiB` |
-| `dns-homelab` (`10.0.2.5`) | `2` / `50%` / `8 GiB` | `1` / `50%` / `1 GiB` | Blocky Go binary (~150 MiB); saves `7 GiB` |
-| `bastion` (`10.0.1.10`) | `1` / `20%` / `4 GiB` | `2` / `50%` / `2 GiB` | OpenTofu + Ansible CLI bursts |
-| `torrent` (`10.0.4.10`) | `1` / `10%` / `4 GiB` | `2` / `25%` / `2 GiB` | qBittorrent |
-| `reverse-proxy` (`10.0.5.10`) | `2` / `50%` / `8 GiB` | `2` / `50%` / `2 GiB` | Caddy + Coraza WAF (+ Promtail/OTel) |
-| `code` (`10.0.0.15`) | `4` / `80%` / `8 GiB` | `4` / `80%` / `8 GiB` | Interactive IDE + language servers |
-| `streaming` (`10.0.0.13`) | `4` / `50%` / `8 GiB` | `4` / `75%` / `8 GiB` | **Immich (ML/transcoding) + Navidrome** |
-| `automation` (`10.0.1.11`) | `4` / `80%` / `12 GiB` | `4` / `80%` / `8 GiB` | Woodpecker CI + container image builds |
-| `registry` (`10.0.0.14`) | `8` / `80%` / `16 GiB` | `4` / `80%` / `4 GiB` | Zot + Trivy DB scan; saves `12 GiB` |
-| `monitoring` → **`co-axm1-mon`** (`10.0.7.10`) | `1` / `10%` / `2 GiB` | `4` / `75%` / `8 GiB` | **Future Garage S3 + Prometheus + Thanos + logs/traces + Perses** |
-| **TOTAL** | **`31 vCPUs` \| `86.00 GiB`** | **`27 vCPUs` \| `45.00 GiB`** | **Leaves `51 GiB` (53%) headroom for host OS, OVN, page cache & future services** |
+| Instance | Live `Memory (current)` | Current CPU / Allow / RAM | Proposed CPU / Allow / RAM | Rationale |
+|---|---|---|---|---|
+| `dns-home` (`10.0.2.2`) | **`807.26 MiB`** | `2` / `50%` / `8 GiB` | `1` / `50%` / **`2 GiB`** | Blocky + HaGeZi `ultimate.txt` (~2.5M domains; reload spikes 3–4×); saves `6 GiB` |
+| `dns-vpn` (`10.0.2.4`) | `465.76 MiB` | `2` / `50%` / `8 GiB` | `1` / `50%` / **`2 GiB`** | Same Blocky headroom; saves `6 GiB` |
+| `dns-homelab` (`10.0.2.5`) | `450.29 MiB` | `2` / `50%` / `8 GiB` | `1` / `50%` / **`2 GiB`** | Same Blocky headroom; saves `6 GiB` |
+| `bastion` (`10.0.1.10`) | `728.48 MiB` | `1` / `20%` / `4 GiB` | `2` / `50%` / `2 GiB` | OpenTofu + Ansible CLI bursts |
+| `torrent` (`10.0.4.10`) | `287.62 MiB` | `1` / `10%` / `4 GiB` | `2` / `25%` / **`4 GiB`** | Kept `4 GiB` for future qBittorrent/libtorrent page cache |
+| `reverse-proxy` (`10.0.5.10`) | `1016.86 MiB` | `2` / `50%` / `8 GiB` | `2` / `50%` / `2 GiB` | Caddy + Coraza WAF (+ collector) |
+| `code` (`10.0.0.15`) | `1.77 GiB` | `4` / `80%` / `8 GiB` | `4` / `80%` / `6 GiB` | Interactive IDE + language servers |
+| `streaming` (`10.0.0.13`) | **`7.02 GiB`** | `4` / `50%` / `8 GiB` | `4` / `75%` / **`12 GiB`** | Raised from `8 GiB` — Immich ML + Navidrome + page cache |
+| `automation` (`10.0.1.11`) | `665.45 MiB` | `4` / `80%` / `12 GiB` | `4` / `80%` / `8 GiB` | Woodpecker CI + container image builds |
+| `registry` (`10.0.0.14`) | **`7.46 GiB`** | `8` / `80%` / `16 GiB` | `4` / `80%` / **`10 GiB`** | Raised from `4 GiB` draft after live measurement (Zot + Trivy + blobs cache) |
+| `monitoring` → **`co-axm1-mon`** (`10.0.7.10`) | `1.76 GiB` | `1` / `10%` / `2 GiB` | `4` / `75%` / **`8 GiB`** | Ready for Garage S3 + Prometheus + Thanos + OTel + Perses |
+| *(disposable)* `ovn-test-co` | `254.71 MiB` | — | *(remove)* | Tracked separately on ROADMAP |
+| **TOTAL (11 managed)** | **`~22.5 GiB` sum*** | **`31 vCPUs` \| `86.00 GiB`** | **`27 vCPUs` \| `58.00 GiB`** | **Leaves `36 GiB` (38%) free on `94 GiB` host (`51 GiB` less than old DNS/reg waste)** |
+
+*`incus info` `Memory (current)` counts reclaimable Linux page cache inside each container cgroup, which is why the sum of container readings exceeds `free -h`'s `used` figure.*
 
 ### C. Explicit `tmpfs:` `size=` caps (both sites)
 | Mount | `de-fsn1` cap | `co-axm1` cap |

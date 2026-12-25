@@ -9,9 +9,9 @@ Ensures both Incus hypervisors (`co-axm1-hv-01` and `de-fsn1-hv-01`) allocate co
 ### Requirement: Total container RAM and tmpfs budgets stay safely below hypervisor capacity
 Across each hypervisor, the sum of `limits.memory` across all managed `incus_instance` resources SHALL leave meaningful headroom for the hypervisor OS, OVS/OVN, WireGuard, Incus daemon, and kernel page cache — NEVER exceeding 100% of physical RAM. Every `source = "tmpfs:"` disk device SHALL specify an explicit `size=` cap because `tmpfs:` writes are not counted toward `limits.memory`.
 
-#### Scenario: de-fsn1 (`4 CPUs / 8 GiB RAM`) eliminates memory overcommit
+#### Scenario: de-fsn1 (`4 CPUs / 7.6 GiB usable RAM`) eliminates memory overcommit
 - **WHEN** `infra/environments/vps-hetzner/default/system-containers/*.tofu` are applied
-- **THEN** total assigned `limits.memory` is ≤ `6.25 GiB` (leaving ≥ `1.75 GiB` for the hypervisor OS/OVN/page cache), every instance sets explicit `limits.cpu.allowance`, and every `tmpfs:` mount sets an explicit `size=`
+- **THEN** total assigned `limits.memory` is ≤ `7.00 GiB` (down from `8.93 GiB`, leaving `~0.6–0.8 GiB` strict buffer on `7.6 GiB` physical RAM), every instance sets explicit `limits.cpu.allowance`, and every `tmpfs:` mount sets an explicit `size=`
 
 #### Scenario: co-axm1 (`12 CPUs / 96 GiB RAM`) right-sizes idle containers and leaves headroom
 - **WHEN** `infra/environments/cube-server/system-containers/*.tofu` are applied
