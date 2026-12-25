@@ -14,6 +14,11 @@ wireguard_underlay:
     de-fsn1-hv-01:
     co-axm1-hv-01:
 
+wireguard_rescue:
+  hosts:
+    de-fsn1-hv-01:
+    co-axm1-hv-01:
+
 ovn_ic_az:
   hosts:
     de-fsn1-hv-01:

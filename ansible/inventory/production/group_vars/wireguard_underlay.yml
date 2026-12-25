@@ -5,3 +5,5 @@ wg_subnet: 10.250.0.0/24
 wg_mtu: 1420
 wg_keepalive: 25
 wg_hub_host: de-fsn1-hv-01
+wg_allowed_extra_interfaces:
+  - wg-rescue

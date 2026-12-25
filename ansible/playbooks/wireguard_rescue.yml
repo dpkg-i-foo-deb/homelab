@@ -1,0 +1,8 @@
+---
+- name: Configure rescue WireGuard hub-and-spoke VPN (wg-rescue)
+  hosts: wireguard_rescue
+  gather_facts: true
+  tasks:
+    - name: Apply wireguard_rescue role
+      ansible.builtin.import_role:
+        name: dpkg_i_foo_deb.homelab.wireguard_rescue

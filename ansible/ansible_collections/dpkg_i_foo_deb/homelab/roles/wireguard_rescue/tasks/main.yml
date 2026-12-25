@@ -1,0 +1,201 @@
+---
+- name: Validate WireGuard rescue host configuration
+  ansible.builtin.assert:
+    that:
+      - wg_rescue_role is defined
+      - wg_rescue_role in ['hub', 'spoke']
+      - wg_rescue_address is defined
+      - wg_rescue_address | length > 0
+      - (wg_rescue_port | int) != 51830
+      - (wg_rescue_port | int) > 0
+      - (wg_rescue_port | int) <= 65535
+      - wg_rescue_subnet is defined
+      - wg_rescue_subnet != '0.0.0.0/0'
+      - (wg_rescue_mtu | int) >= 1280
+      - (wg_rescue_mtu | int) <= 1420
+      - wg_rescue_hub_host in groups[wg_rescue_group_name]
+      - hostvars[wg_rescue_hub_host]['wg_rescue_endpoint'] is defined
+      - hostvars[wg_rescue_hub_host]['wg_rescue_endpoint'] | length > 0
+      - hostvars[wg_rescue_hub_host]['wg_rescue_public_key'] is defined
+      - hostvars[wg_rescue_hub_host]['wg_rescue_public_key'] | length > 0
+    fail_msg: >-
+      Invalid WireGuard rescue configuration for {{ inventory_hostname }}.
+      Check wg_rescue_role, wg_rescue_address, wg_rescue_port (must not collide
+      with wg-ovn on 51830), wg_rescue_subnet (must not be 0.0.0.0/0),
+      wg_rescue_mtu, and hub endpoint/public key vars.
+
+- name: Validate WireGuard rescue private key is provided via Ansible Vault
+  ansible.builtin.assert:
+    that:
+      - vault_wg_rescue_private_key is defined
+      - vault_wg_rescue_private_key | trim | length > 0
+    fail_msg: >-
+      Missing vault_wg_rescue_private_key for {{ inventory_hostname }}.
+      Add it to ansible/inventory/production/host_vars/{{ inventory_hostname }}/vault.yml
+      with ansible-vault before applying this role.
+  no_log: true
+
+- name: Validate all hypervisor spoke peer definitions on hub
+  ansible.builtin.assert:
+    that:
+      - hostvars[item]['wg_rescue_public_key'] is defined
+      - hostvars[item]['wg_rescue_public_key'] | trim | length > 0
+      - hostvars[item]['wg_rescue_address'] is defined
+      - hostvars[item]['wg_rescue_address'] | trim | length > 0
+    fail_msg: >-
+      Peer {{ item }} is missing wg_rescue_public_key or wg_rescue_address required
+      by hub {{ inventory_hostname }}.
+  loop: "{{ groups[wg_rescue_group_name] | reject('equalto', inventory_hostname) | list }}"
+  when: wg_rescue_role == 'hub'
+
+- name: Validate roaming admin client entries on hub
+  ansible.builtin.assert:
+    that:
+      - item.name is defined
+      - item.name | trim | length > 0
+      - item.address is defined
+      - item.address | trim | length > 0
+      - item.address != '0.0.0.0/0'
+    fail_msg: >-
+      Invalid wg_rescue_clients entry {{ item }} on {{ inventory_hostname }}.
+      Each client requires name and a non-default-route address (e.g. 10.255.0.100/24).
+  loop: "{{ wg_rescue_clients | default([]) }}"
+  when: wg_rescue_role == 'hub'
+
+- name: Ensure wireguard-tools is installed
+  become: true
+  ansible.builtin.apt:
+    name: wireguard-tools
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Ensure /etc/wireguard directory exists with strict permissions
+  become: true
+  ansible.builtin.file:
+    path: /etc/wireguard
+    state: directory
+    owner: root
+    group: root
+    mode: '0700'
+
+- name: Enable IPv4 forwarding on WireGuard rescue hub
+  become: true
+  ansible.posix.sysctl:
+    name: net.ipv4.ip_forward
+    value: '1'
+    state: present
+    sysctl_file: "{{ wg_rescue_sysctl_file }}"
+    reload: true
+  when: wg_rescue_role == 'hub'
+
+- name: Configure loose reverse-path filtering globally for rescue routing
+  become: true
+  ansible.posix.sysctl:
+    name: "{{ item }}"
+    value: '2'
+    state: present
+    sysctl_file: "{{ wg_rescue_sysctl_file }}"
+    reload: true
+  loop:
+    - net.ipv4.conf.all.rp_filter
+    - net.ipv4.conf.default.rp_filter
+
+- name: Render WireGuard rescue configuration
+  become: true
+  ansible.builtin.template:
+    src: wg-rescue.conf.j2
+    dest: "/etc/wireguard/{{ wg_rescue_interface }}.conf"
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
+  notify: Sync WireGuard rescue configuration
+
+- name: Gather service facts to detect NetworkManager
+  ansible.builtin.service_facts:
+
+- name: Record whether NetworkManager is active
+  ansible.builtin.set_fact:
+    wg_rescue_nm_active: >-
+      {{
+        'NetworkManager.service' in ansible_facts.services and
+        ansible_facts.services['NetworkManager.service'].state == 'running'
+      }}
+
+- name: Deploy NetworkManager unmanaged-device policy for wg-rescue
+  become: true
+  ansible.builtin.template:
+    src: 91-wireguard-rescue-unmanaged.conf.j2
+    dest: "{{ wg_rescue_nm_dropin_path }}"
+    owner: root
+    group: root
+    mode: '0644'
+  notify: Reload NetworkManager configuration for rescue WireGuard
+  when: wg_rescue_nm_active | bool
+
+- name: Flush handlers before starting or checking wg-rescue
+  ansible.builtin.meta: flush_handlers
+  when: wg_rescue_nm_active | bool
+
+- name: Ensure WireGuard rescue service is enabled and started
+  become: true
+  ansible.builtin.systemd_service:
+    name: "wg-quick@{{ wg_rescue_interface }}"
+    state: started
+    enabled: true
+  when: not ansible_check_mode
+
+- name: Check current NetworkManager state for wg-rescue interface
+  become: true
+  ansible.builtin.command:
+    # No native Ansible module queries NetworkManager per-device managed state.
+    argv:
+      - nmcli
+      - -t
+      - -f
+      - DEVICE,STATE
+      - device
+      - status
+  register: wg_rescue_nm_device_status
+  changed_when: false
+  check_mode: false
+  when:
+    - wg_rescue_nm_active | bool
+    - not ansible_check_mode
+
+- name: Release externally-assumed wg-rescue interface in NetworkManager
+  become: true
+  ansible.builtin.command:
+    # No native Ansible module toggles NetworkManager managed=no on a live device.
+    argv:
+      - nmcli
+      - device
+      - set
+      - "{{ wg_rescue_interface }}"
+      - managed
+      - 'no'
+  changed_when: true
+  when:
+    - wg_rescue_nm_active | bool
+    - not ansible_check_mode
+    - >-
+      (wg_rescue_nm_device_status.stdout_lines | default([])
+       | select('match', '^' ~ (wg_rescue_interface | regex_escape) ~ ':(?!unmanaged$).*')
+       | list | length) > 0
+
+- name: Configure loose reverse-path filtering on wg-rescue interface
+  become: true
+  ansible.posix.sysctl:
+    name: "net.ipv4.conf.{{ wg_rescue_interface }}.rp_filter"
+    value: '2'
+    state: present
+    sysctl_file: "{{ wg_rescue_sysctl_file }}"
+    reload: true
+  when: not ansible_check_mode
+
+- name: Verify deployed WireGuard rescue runtime state
+  ansible.builtin.import_tasks: verify.yml
+  tags:
+    - verify
+  when: not ansible_check_mode

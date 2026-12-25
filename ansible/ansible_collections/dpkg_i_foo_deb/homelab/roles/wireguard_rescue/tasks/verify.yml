@@ -1,0 +1,129 @@
+---
+- name: Gather service facts for wg-rescue verification
+  ansible.builtin.service_facts:
+
+- name: Assert wg-quick rescue unit is enabled and running
+  ansible.builtin.assert:
+    that:
+      - "('wg-quick@' ~ wg_rescue_interface ~ '.service') in ansible_facts.services"
+      - "ansible_facts.services['wg-quick@' ~ wg_rescue_interface ~ '.service'].state == 'running'"
+      - "ansible_facts.services['wg-quick@' ~ wg_rescue_interface ~ '.service'].status == 'enabled'"
+    fail_msg: >-
+      Expected wg-quick@{{ wg_rescue_interface }}.service to be enabled and running
+      on {{ inventory_hostname }}.
+
+- name: Inspect wg-rescue config file permissions
+  become: true
+  ansible.builtin.stat:
+    path: "/etc/wireguard/{{ wg_rescue_interface }}.conf"
+  register: wg_rescue_verify_conf
+
+- name: Assert wg-rescue config has strict permissions
+  ansible.builtin.assert:
+    that:
+      - wg_rescue_verify_conf.stat.exists
+      - wg_rescue_verify_conf.stat.pw_name == 'root'
+      - wg_rescue_verify_conf.stat.gr_name == 'root'
+      - wg_rescue_verify_conf.stat.mode == '0600'
+    fail_msg: >-
+      Expected /etc/wireguard/{{ wg_rescue_interface }}.conf (root:root 0600)
+      on {{ inventory_hostname }}.
+
+- name: Check wg-rescue interface presence and address
+  ansible.builtin.assert:
+    that:
+      - wg_rescue_interface in ansible_facts.interfaces
+      - ansible_facts[wg_rescue_interface].ipv4 is defined
+      - ansible_facts[wg_rescue_interface].ipv4.address == (wg_rescue_address.split('/')[0])
+    fail_msg: >-
+      Expected {{ wg_rescue_interface }} with IPv4 {{ wg_rescue_address.split('/')[0] }}
+      on {{ inventory_hostname }}.
+
+- name: Check wg-rescue interface MTU
+  ansible.builtin.assert:
+    that:
+      - (ansible_facts[wg_rescue_interface].mtu | int) == (wg_rescue_mtu | int)
+    fail_msg: >-
+      Expected {{ wg_rescue_interface }} MTU {{ wg_rescue_mtu }} on {{ inventory_hostname }}
+      (found {{ ansible_facts[wg_rescue_interface].mtu | default('unknown') }}).
+
+- name: Verify wg-rescue is reachable via ICMP to hub from spoke
+  ansible.builtin.command:
+    # No native module checks ICMP reachability across a WireGuard tunnel.
+    argv:
+      - ping
+      - -c
+      - '2'
+      - -W
+      - '3'
+      - "{{ hostvars[wg_rescue_hub_host]['wg_rescue_address'].split('/')[0] }}"
+  register: wg_rescue_verify_ping
+  changed_when: false
+  check_mode: false
+  when: wg_rescue_role == 'spoke'
+
+- name: Assert ICMP reachability to wg-rescue hub succeeded
+  ansible.builtin.assert:
+    that:
+      - wg_rescue_verify_ping.rc == 0
+      - "' 0% packet loss' in wg_rescue_verify_ping.stdout"
+    fail_msg: >-
+      Ping to wg-rescue hub {{ wg_rescue_hub_host }} failed:
+      {{ wg_rescue_verify_ping.stdout }} {{ wg_rescue_verify_ping.stderr }}
+  when: wg_rescue_role == 'spoke'
+
+- name: Record whether NetworkManager is active for wg-rescue verification
+  ansible.builtin.set_fact:
+    wg_rescue_verify_nm_active: >-
+      {{
+        'NetworkManager.service' in ansible_facts.services and
+        ansible_facts.services['NetworkManager.service'].state == 'running'
+      }}
+
+- name: Inspect NetworkManager drop-in for wg-rescue
+  become: true
+  ansible.builtin.stat:
+    path: "{{ wg_rescue_nm_dropin_path }}"
+  register: wg_rescue_verify_nm_dropin
+  when: wg_rescue_verify_nm_active | bool
+
+- name: Assert NetworkManager drop-in exists with expected permissions
+  ansible.builtin.assert:
+    that:
+      - wg_rescue_verify_nm_dropin.stat.exists
+      - wg_rescue_verify_nm_dropin.stat.pw_name == 'root'
+      - wg_rescue_verify_nm_dropin.stat.gr_name == 'root'
+      - wg_rescue_verify_nm_dropin.stat.mode == '0644'
+    fail_msg: >-
+      Expected {{ wg_rescue_nm_dropin_path }} (root:root 0644) on {{ inventory_hostname }}.
+  when: wg_rescue_verify_nm_active | bool
+
+- name: Check NetworkManager leaves wg-rescue unmanaged
+  become: true
+  ansible.builtin.command:
+    # No native Ansible module queries NetworkManager per-device managed state.
+    argv:
+      - nmcli
+      - -t
+      - -f
+      - DEVICE,STATE
+      - device
+      - status
+  register: wg_rescue_verify_nm_devices
+  changed_when: false
+  check_mode: false
+  when: wg_rescue_verify_nm_active | bool
+
+- name: Assert NetworkManager leaves wg-rescue unmanaged
+  ansible.builtin.assert:
+    that:
+      - >-
+        (wg_rescue_verify_nm_devices.stdout_lines
+         | select('match', '^' ~ (wg_rescue_interface | regex_escape) ~ ':(?!unmanaged$).*')
+         | list | length) == 0
+    fail_msg: >-
+      NetworkManager is not leaving {{ wg_rescue_interface }} unmanaged on {{ inventory_hostname }}:
+      {{ wg_rescue_verify_nm_devices.stdout_lines
+         | select('match', '^' ~ (wg_rescue_interface | regex_escape) ~ ':(?!unmanaged$).*')
+         | list }}.
+  when: wg_rescue_verify_nm_active | bool

@@ -1,0 +1,9 @@
+# Managed by Ansible (dpkg_i_foo_deb.homelab.wireguard_rescue).
+# Do not edit manually; changes will be overwritten.
+#
+# Keep NetworkManager away from wg-quick-managed wg-rescue so it never resets
+# routes, MTU, or DNS state. Distinct drop-in keeps wg-ovn untouched.
+
+[device-wireguard-wg-rescue]
+match-device=interface-name:{{ wg_rescue_interface }}
+managed=0
