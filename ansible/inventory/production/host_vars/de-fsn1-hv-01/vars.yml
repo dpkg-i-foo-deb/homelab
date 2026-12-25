@@ -1,6 +1,12 @@
 ---
+# OVN VPN
 wg_role: hub
 ovn_az_name: de-fsn1
 wg_address: 10.250.0.1/24
 wg_endpoint: 46.224.174.85:51830
 wg_public_key: 'FWDJCHvWHk+jXN2kYyNKJDjZIXrmk2LZAFt0GmOtwyQ='
+# Rescue VPN
+wg_rescue_role: hub
+wg_rescue_address: 10.255.0.1/24
+wg_rescue_endpoint: 46.224.174.85:51820
+wg_rescue_public_key: 'frkXfMJ9CmPvHjhaGLX451nSA10htWTvNbdcfYNe7UE='

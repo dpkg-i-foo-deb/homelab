@@ -13,4 +13,4 @@ wg_rescue_hub_host: de-fsn1-hv-01
 wg_rescue_clients:
   - name: tab-admin-01
     address: 10.255.0.100/24
-    public_key: ""
+    public_key: "LSIvgCrEc158njabaUKSdIElnZVhoU4rzlJVcP67kU0="

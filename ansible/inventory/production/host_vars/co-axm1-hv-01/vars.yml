@@ -5,3 +5,6 @@ wg_address: 10.250.0.2/24
 wg_public_key: "41KT/hf1gXzp4zlU30aswC4ogvcGpDf2xRnAaoUdJ24="
 incus_oob_primary_interfaces:
   - enp4s0
+wg_rescue_role: spoke
+wg_rescue_address: 10.255.0.2/24
+wg_rescue_public_key: 'HFIwtEzKK30kWGVWgLGs63tTzk9hHlLdZtLGz6jkPSc='
