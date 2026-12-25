@@ -22,8 +22,8 @@ resource "incus_instance" "streaming" {
   config = {
     "boot.autostart"              = true
     "limits.cpu"                  = 4
-    "limits.cpu.allowance"        = "50%"
-    "limits.memory"               = "8GiB"
+    "limits.cpu.allowance"        = "75%"
+    "limits.memory"               = "12GiB"
     "cloud-init.user-data" = templatefile(
       "${path.root}/cloud-init/generic.yml.tftpl",
       {
@@ -105,6 +105,7 @@ resource "incus_instance" "streaming" {
     properties = {
       path   = "/tmp"
       source = "tmpfs:"
+      size   = "256MiB"
     }
   }
 
@@ -114,6 +115,7 @@ resource "incus_instance" "streaming" {
     properties = {
       path   = "/var/tmp"
       source = "tmpfs:"
+      size   = "128MiB"
     }
   }
 
@@ -123,6 +125,7 @@ resource "incus_instance" "streaming" {
     properties = {
       path   = "/var/log/journal"
       source = "tmpfs:"
+      size   = "128MiB"
     }
   }
 }

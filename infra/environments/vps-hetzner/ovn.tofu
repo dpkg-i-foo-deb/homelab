@@ -229,3 +229,64 @@ resource "incus_network_peer" "management_to_co_untrusted_remote" {
   description        = "Remote OVN-IC peering between de-fsn1 management (Termix) and co-axm1 untrusted"
 }
 
+resource "incus_network_peer" "monitoring_to_dmz" {
+  name           = "dmz-peer"
+  network        = module.networks.monitoring.name
+  type           = "local"
+  target_network = module.networks.dmz.name
+  target_project = "default"
+  description    = "Local peering from monitoring to dmz"
+}
+
+resource "incus_network_peer" "dmz_to_monitoring" {
+  name           = "monitoring-peer"
+  network        = module.networks.dmz.name
+  type           = "local"
+  target_network = module.networks.monitoring.name
+  target_project = "default"
+  description    = "Local peering from dmz to monitoring"
+}
+
+resource "incus_network_peer" "monitoring_to_management" {
+  name           = "management-peer"
+  network        = module.networks.monitoring.name
+  type           = "local"
+  target_network = module.networks.management.name
+  target_project = "default"
+  description    = "Local peering from monitoring to management"
+}
+
+resource "incus_network_peer" "management_to_monitoring" {
+  name           = "monitoring-peer"
+  network        = module.networks.management.name
+  type           = "local"
+  target_network = module.networks.monitoring.name
+  target_project = "default"
+  description    = "Local peering from management to monitoring"
+}
+
+resource "incus_network_peer" "monitoring_to_trusted" {
+  name           = "trusted-peer"
+  network        = module.networks.monitoring.name
+  type           = "local"
+  target_network = module.networks.trusted.name
+  target_project = "default"
+  description    = "Local peering from monitoring to trusted"
+}
+
+resource "incus_network_peer" "trusted_to_monitoring" {
+  name           = "monitoring-peer"
+  network        = module.networks.trusted.name
+  type           = "local"
+  target_network = module.networks.monitoring.name
+  target_project = "default"
+  description    = "Local peering from trusted to monitoring"
+}
+
+resource "incus_network_peer" "monitoring_remote" {
+  name               = "ovn-ic-peer"
+  network            = module.networks.monitoring.name
+  type               = "remote"
+  target_integration = incus_network_integration.ovn_ic.name
+  description        = "Remote OVN-IC peering for monitoring across de-fsn1 and co-axm1"
+}

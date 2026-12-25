@@ -13,8 +13,8 @@ resource "incus_instance" "vpn" {
 
   config = {
     "boot.autostart"       = true
-    "limits.cpu"           = 2
-    "limits.cpu.allowance" = "10%"
+    "limits.cpu"           = 1
+    "limits.cpu.allowance" = "25%"
     "limits.memory"        = "512MiB"
     "cloud-init.user-data" = templatefile(
       "${path.root}/cloud-init/generic.yml.tftpl",
@@ -61,6 +61,25 @@ resource "incus_instance" "vpn" {
     }
   }
 
+  device {
+    name = "tmp"
+    type = "disk"
+    properties = {
+      path   = "/tmp"
+      source = "tmpfs:"
+      size   = "64MiB"
+    }
+  }
+
+  device {
+    name = "vartmp"
+    type = "disk"
+    properties = {
+      path   = "/var/tmp"
+      source = "tmpfs:"
+      size   = "32MiB"
+    }
+  }
 
   device {
     name = "journal"
@@ -68,6 +87,7 @@ resource "incus_instance" "vpn" {
     properties = {
       path   = "/var/log/journal"
       source = "tmpfs:"
+      size   = "128MiB"
     }
   }
 }

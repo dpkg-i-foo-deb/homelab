@@ -13,7 +13,7 @@ resource "incus_instance" "dns_hetzner" {
 
   config = {
     "boot.autostart"       = true
-    "limits.cpu"           = 2
+    "limits.cpu"           = 1
     "limits.cpu.allowance" = "50%"
     "limits.memory"        = "512MiB"
     "cloud-init.user-data" = templatefile(
@@ -67,6 +67,7 @@ resource "incus_instance" "dns_hetzner" {
     properties = {
       path   = "/tmp"
       source = "tmpfs:"
+      size   = "64MiB"
     }
   }
 
@@ -76,6 +77,7 @@ resource "incus_instance" "dns_hetzner" {
     properties = {
       path   = "/var/tmp"
       source = "tmpfs:"
+      size   = "32MiB"
     }
   }
 
@@ -85,6 +87,7 @@ resource "incus_instance" "dns_hetzner" {
     properties = {
       path   = "/var/log/journal"
       source = "tmpfs:"
+      size   = "128MiB"
     }
   }
 

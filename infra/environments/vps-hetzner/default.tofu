@@ -15,4 +15,5 @@ module "default" {
   trusted_net    = module.networks.trusted
   dmz_net        = module.networks.dmz
   management_net = module.networks.management
+  monitoring_net = module.networks.monitoring
 }

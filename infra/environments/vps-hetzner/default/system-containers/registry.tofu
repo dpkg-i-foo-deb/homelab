@@ -23,8 +23,8 @@ resource "incus_instance" "registry" {
   config = {
     "boot.autostart"              = true
     "limits.cpu"                  = 2
-    "limits.cpu.allowance"        = "80%"
-    "limits.memory"               = "2GiB"
+    "limits.cpu.allowance"        = "50%"
+    "limits.memory"               = "1024MiB"
     "cloud-init.user-data" = templatefile(
       "${path.root}/cloud-init/generic.yml.tftpl",
       {
@@ -87,6 +87,7 @@ resource "incus_instance" "registry" {
     properties = {
       path   = "/tmp"
       source = "tmpfs:"
+      size   = "128MiB"
     }
   }
 
@@ -96,6 +97,7 @@ resource "incus_instance" "registry" {
     properties = {
       path   = "/var/tmp"
       source = "tmpfs:"
+      size   = "32MiB"
     }
   }
 
@@ -105,6 +107,7 @@ resource "incus_instance" "registry" {
     properties = {
       path   = "/var/log/journal"
       source = "tmpfs:"
+      size   = "128MiB"
     }
   }
 }

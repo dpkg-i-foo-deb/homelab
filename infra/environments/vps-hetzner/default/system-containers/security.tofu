@@ -15,7 +15,7 @@ resource "incus_instance" "security" {
     "boot.autostart"       = true
     "limits.cpu"           = 2
     "limits.cpu.allowance" = "50%"
-    "limits.memory"        = "1500MiB"
+    "limits.memory"        = "1536MiB"
     "cloud-init.user-data" = templatefile(
       "${path.root}/cloud-init/generic.yml.tftpl",
       {
@@ -68,6 +68,7 @@ resource "incus_instance" "security" {
     properties = {
       path   = "/tmp"
       source = "tmpfs:"
+      size   = "128MiB"
     }
   }
 
@@ -77,6 +78,7 @@ resource "incus_instance" "security" {
     properties = {
       path   = "/var/tmp"
       source = "tmpfs:"
+      size   = "32MiB"
     }
   }
 
@@ -86,6 +88,7 @@ resource "incus_instance" "security" {
     properties = {
       path   = "/var/log/journal"
       source = "tmpfs:"
+      size   = "128MiB"
     }
   }
 }
