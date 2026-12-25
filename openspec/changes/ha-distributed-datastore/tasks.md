@@ -4,7 +4,7 @@
 
 ## 0. Decisions & Pre-Flight
 
-- [ ] 0.1 Confirm instance names (`co-axm1-db-01` / `de-fsn1-db-01`) and `de-fsn1` Garage storage backing (`btrfs` `virt-main` vs dedicated `/dev/sdb` `50 GiB` Volume).
+- [x] 0.1 Confirm instance names (`co-axm1-db-01` / `de-fsn1-db-01`) and storage pool (**`virt-main`** on both sites; no unused raw disks exist on either hypervisor).
 - [ ] 0.2 Decide whether Phase 1 ships as 2-site (Postgres primary/async-replica + Garage `rf=2`) before adding a 3rd witness VPS later.
 - [ ] 0.3 Verify `co-axm1` LVM `virt-main` free space (`sudo vgs`) and `de-fsn1` disk/RAM headroom before creating volumes.
 

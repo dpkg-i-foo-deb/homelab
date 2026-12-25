@@ -34,6 +34,7 @@ Why this beats putting DBs on `trusted`:
 ### Rejected Options
 - **CloudNativePG / Zalando Operator:** Requires Kubernetes (banned).
 - **CockroachDB:** Moved off Apache-2.0 to BSL/Enterprise license (paywall/license constraint) and needs 4–8 GiB RAM per node; dislikes ~150–200 ms CO ↔ DE RTT.
+- **MongoDB:** Uses **SSPL** (rejected by OSI as non-FOSS), heavy WiredTiger RAM footprint on `de-fsn1`, and **no homelab workload requires it**. If document storage is ever needed, **PostgreSQL `JSONB` + GIN** handles it natively (or **FerretDB** Apache-2.0 on top of Postgres if a future app strictly requires the MongoDB wire protocol).
 - **YugabyteDB / TiDB:** Too heavy for `de-fsn1` (`7.6 GiB` RAM total) and 2-site WAN latency.
 - **MinIO:** Removed admin UI features from AGPL community edition in 2025 (enterprise upsell/paywall concerns).
 
@@ -61,10 +62,10 @@ Why this beats putting DBs on `trusted`:
 
 ## 5. Sizing & Storage Pools
 
-| Instance | CPU / Allow / RAM | Storage Volumes | Host Impact |
+| Instance | CPU / Allow / RAM | Storage Volumes (`virt-main` on both sites) | Host Impact |
 |---|---|---|---|
-| **`co-axm1-db-01`** | `2` / `60%` / `4 GiB` | `co-axm1-db-01-pg` (`20 GiB`), `co-axm1-db-01-garage` (`60 GiB` — LVM `virt-main`) + capped `tmpfs:` (`/tmp`, `/var/tmp`, `/var/log/journal`) | `co-axm1` drops from `36 GiB` → `32 GiB` free headroom |
-| **`de-fsn1-db-01`** | `1` / `50%` / `1 GiB` | `de-fsn1-db-01-pg` (`10 GiB`), `de-fsn1-db-01-garage` (`30 GiB` — uses `50 GiB` `/dev/sdb` or `btrfs` `virt-main`) + capped `tmpfs:` | **Tight on `7.6 GiB` host!** During parallel migration total hits `8.00 GiB` limit (`~6.2 GiB` actual use); once Keycloak's Postgres moves off `de-fsn1-sec` (`1536` → `1024 MiB`), total settles near `7.50 GiB` (recommend upgrading Hetzner RAM later if more DBs/apps move) |
+| **`co-axm1-db-01`** | `2` / `60%` / `4 GiB` | `co-axm1-db-01-pg` (`20 GiB`), `co-axm1-db-01-garage` (`60 GiB`) on `virt-main` (LVM) + capped `tmpfs:` (`/tmp`, `/var/tmp`, `/var/log/journal`) | `co-axm1` drops from `36 GiB` → `32 GiB` free headroom |
+| **`de-fsn1-db-01`** | `1` / `50%` / `1 GiB` | `de-fsn1-db-01-pg` (`10 GiB`), `de-fsn1-db-01-garage` (`30 GiB`) on `virt-main` (`btrfs`) + capped `tmpfs:` | **Tight on `7.6 GiB` host!** During parallel migration total hits `8.00 GiB` limit (`~6.2 GiB` actual use); once Keycloak's Postgres moves off `de-fsn1-sec` (`1536` → `1024 MiB`), total settles near `7.50 GiB` (recommend upgrading Hetzner RAM later if more DBs/apps move) |
 
 ## 6. Security & App Migration Strategy
 
@@ -77,8 +78,8 @@ Why this beats putting DBs on `trusted`:
   3. Vaultwarden / TriliumNext (optional SQLite → Postgres evaluation).
   4. Immich (keep latency-sensitive ML/DB on `co-axm1` or evaluate carefully against CO ↔ DE RTT).
 
-## 7. Open Questions
+## 7. Decisions & Remaining Open Question
 
-1. **Naming:** Confirm `co-axm1-db-01` / `de-fsn1-db-01` (matches `co-axm1-hv-01` style) vs `co-axm1-db` / `de-fsn1-db`.
-2. **Hetzner storage backing for Garage:** Attach the unused `50 GiB` `/dev/sdb` Volume directly to `de-fsn1-db-01-garage`, or keep it on `btrfs` `virt-main` (`/dev/sda1`, `68G` free)?
-3. **3rd witness timing:** Plan Phase 1 (2-site Postgres primary/replica + Garage `rf=2`) first, or budget a tiny 3rd witness VPS up front for immediate Patroni + Garage `rf=3`?
+1. **Naming (resolved):** Confirmed **`co-axm1-db-01`** (`10.0.3.10`) and **`de-fsn1-db-01`** (`10.0.250.10`).
+2. **Storage pool (resolved):** Use **`virt-main`** on both sites (no unused raw disks exist on either hypervisor).
+3. **3rd witness timing (open):** Plan **Phase 1** (2-site Postgres primary/async-replica + Garage `rf=2`) first, or budget a tiny 3rd witness VPS up front for immediate Patroni + Garage `rf=3`?
