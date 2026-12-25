@@ -33,7 +33,7 @@ Live host usage: **`4.2 GiB used / 3.4 GiB available`**. Current configured tota
 | `security` (`10.0.254.10`) | `1.13 GiB` | `2` / `50%` / `1500 MiB` | `2` / `50%` / `1536 MiB` | Keycloak (JVM) + PostgreSQL 19 + Vaultwarden |
 | `registry` (`10.0.254.13`) | `576.37 MiB` | `2` / `80%` / `2 GiB` | `2` / `50%` / `1024 MiB` | Zot + Trivy DB scan headroom |
 | `remote` (`10.0.251.10`) | **`1.36 GiB`** | `2` / `unset` / `2 GiB` | `1` / `50%` / **`1536 MiB`** | Raised from `768 MiB` draft after live measurement to prevent OOM |
-| `monitoring` → **`de-fsn1-mon`** (`10.0.251.11`) | `309.71 MiB` | `1` / `20%` / `512 MiB` | `1` / `50%` / `768 MiB` | Gatus + headroom for future Garage/collector agent |
+| `monitoring` → **`de-fsn1-mon`** (`10.0.255.10`) | `309.71 MiB` | `1` / `20%` / `512 MiB` | `1` / `50%` / `768 MiB` | Gatus + headroom for future Garage/collector agent (moved onto dedicated `de-fsn1` `monitoring` network) |
 | *(disposable)* `ovn-test-de` | `109.26 MiB` | — | *(remove)* | Tracked separately on ROADMAP |
 | **TOTAL (8 managed)** | **`~4.7 GiB` sum*** | **`15 vCPUs` \| `8.93 GiB`** | **`11 vCPUs` \| `7.00 GiB` (6,912–7,168 MiB)** | **Drops overcommit by `1.93 GiB`; leaves `~0.6–0.8 GiB` strict buffer** *(note: `incus info` includes reclaimable page cache; enabling ZRAM on `de-fsn1-hv-01` later will add extra safety)* |
 
@@ -82,19 +82,26 @@ Live host usage: **`6.9 GiB used / 87 GiB available`**. Current configured total
 | 8 | `runcmd` disables `apt-daily.timer` & `apt-daily-upgrade.timer` | **High** | **Remove those disables** and install/enable `unattended-upgrades` in `cloud-init` (confirmed by user for automated security patches) |
 | 9 | Missing `hostname` / `manage_etc_hosts` note | Info | Incus sets hostname from `name` (`co-axm1-mon` / `de-fsn1-mon`); leave `manage_etc_hosts` off so Ansible owns `/etc/hosts` cleanly |
 
-## 4. `monitoring` Destroy & Rename Plan
+## 4. `monitoring` Network Requirement, Destroy & Rename Plan
 
-No other `.tofu` file references the Incus instance name `monitoring` (only `ovn.tofu` references network `monitoring`, which stays unchanged).
+**Security requirement:** A dedicated `monitoring` OVN network MUST exist on **both** sites so observability workloads receive distinct OVN ACLs from `management` (e.g., SSH port `22` allowed only from `management`, telemetry ingest allowed from workload subnets).
 
-| Site | Old Instance → New Instance | IP (preserved) | Network (preserved) | Old Volumes → New Volumes |
+- **`co-axm1` (`cube-server`):** `monitoring` already exists at **`10.0.7.0/24`** (`co-axm1-mon` = `10.0.7.10`) — keep it as-is. Do **not** reuse retired `10.0.6.0/24` (in `ovn_ic_forbidden_route_prefixes`).
+- **`de-fsn1` (`vps-hetzner`):** Create a new **`monitoring`** OVN network at **`10.0.255.0/24`** (`dns.nameservers = "10.0.254.5"`, `bridge.mtu = "1360"`, `ipv4.nat = true`, `ipv6.address = "none"`). Avoids retired `10.0.252.0/24` (in `ovn_ic_forbidden_route_prefixes`) and does **not** overlap `wg-rescue` (`10.255.0.0/24`).
+  - Add `10.0.255.0/24` to `vps-hetzner/networks/ovn-uplink.tofu` `ipv4.routes`.
+  - Add local peerings on `de-fsn1`: `monitoring ↔ dmz`, `monitoring ↔ management`, `monitoring ↔ trusted`.
+  - Add remote `ovn-ic` peering: `co-axm1` `monitoring` ↔ `de-fsn1` `monitoring` (keep `monitoring-mgmt` so Termix on `de-fsn1` `management` still reaches `co-axm1-mon`, since OVN peerings are non-transitive).
+  - Move `de-fsn1-mon` onto `monitoring` at **`10.0.255.10`** and update `ansible/inventory/production/hosts.yaml`.
+
+| Site | Old Instance → New Instance | IP | Network | Old Volumes → New Volumes |
 |---|---|---|---|---|
-| `co-axm1` | `monitoring` → **`co-axm1-mon`** | `10.0.7.10` | `monitoring` | `monitoring_{data,metrics,logs}` → **`co-axm1-mon-{data,metrics,logs}`** |
-| `de-fsn1` | `monitoring` → **`de-fsn1-mon`** | `10.0.251.11` | `management` | `monitoring_data` → **`de-fsn1-mon-data`** |
+| `co-axm1` | `monitoring` → **`co-axm1-mon`** | `10.0.7.10` *(preserved)* | `monitoring` *(existing `10.0.7.0/24`)* | `monitoring_{data,metrics,logs}` → **`co-axm1-mon-{data,metrics,logs}`** |
+| `de-fsn1` | `monitoring` → **`de-fsn1-mon`** | **`10.0.255.10`** *(moved from `10.0.251.11`)* | **`monitoring`** *(new `10.0.255.0/24`)* | `monitoring_data` → **`de-fsn1-mon-data`** |
 
 **Zero-guess procedure:**
 1. Verify nothing valuable lives on `monitoring_data` / `monitoring_metrics` / `monitoring_logs` on `co-axm1` or `monitoring_data` on `de-fsn1` (Gatus config is declarative in Ansible; Prometheus/Loki are being replaced).
-2. Update both `monitoring.tofu` files (resource labels, `name =`, volume names, `lxc_username_description`, new limits, `tmpfs:` `size=`).
-3. Run `tofu plan` on bastion — confirm it **only** destroys old `monitoring` + old volumes and creates `co-axm1-mon` / `de-fsn1-mon` + new volumes (zero impact to networks/peers!).
+2. Add `de-fsn1` `monitoring` OVN network (`10.0.255.0/24`), peerings, and `ovn-uplink` route; move `de-fsn1-mon` to `10.0.255.10`; update `hosts.yaml` and `README.md`.
+3. Run `tofu plan` on bastion — confirm it **only** adds the new `de-fsn1` `monitoring` network/peerings, updates `monitoring` resource limits/`tmpfs:`, and destroys/recreates the two `monitoring` instances & volumes.
 4. Run `tofu apply` on bastion (first containers created with the new `cloud-init/generic.yml.tftpl`!).
 5. Run `ansible-playbook ansible/playbooks/base.yml --limit co-axm1-mon,de-fsn1-mon --ask-vault-pass --ask-become-pass` and `monitoring.yml` (never full `site.yml`!).
 
