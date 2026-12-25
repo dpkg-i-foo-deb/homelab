@@ -6,15 +6,15 @@
 
 - [ ] 0.1 On `de-fsn1-hv-01`: run `free -m`, `nproc`, and `incus info` / memory usage snapshot across all 8 containers (especially `registry` during/after Trivy scan, `security`, `remote`, and `reverse-proxy`).
 - [ ] 0.2 On `co-axm1-hv-01`: run `free -m`, `nproc`, and memory usage snapshot across all 11 containers (confirm `dns-*` RSS, `registry`, `automation`, `streaming`, `monitoring` disk contents).
-- [ ] 0.3 Confirm Open Questions 1–3 in `design.md` (`lock_passwd` for `ansible`, `timezone` on `de-fsn1`, `apt-daily-upgrade.timer`).
+- [x] 0.3 Confirm Open Questions 1–3 in `design.md` *(resolved: keep `America/Bogota`, enable `apt-daily.timer` + `apt-daily-upgrade.timer` with `unattended-upgrades`, keep `lock_passwd: false` for now)*.
 - [ ] 0.4 Back up anything needed from `monitoring` volumes on both sites before destroy/recreate (confirm Gatus/old data is disposable).
 
 ## 1. Update `cloud-init/generic.yml.tftpl` (Both Sites)
 
 - [ ] 1.1 Switch `/etc/ssh/sshd_config` overwrite to drop-in `/etc/ssh/sshd_config.d/99-homelab.conf` preserving Debian's default config and `Include`.
 - [ ] 1.2 Replace deprecated `ChallengeResponseAuthentication no` with `KbdInteractiveAuthentication no`.
-- [ ] 1.3 Add `systemd-container` to `packages:`, remove `telnet`, and align `sudo, adm, systemd-journal` group memberships.
-- [ ] 1.4 Apply user answers to Open Questions 1–3 (`lock_passwd`, `timezone`, `apt-daily-upgrade.timer`).
+- [ ] 1.3 Add `systemd-container` and `unattended-upgrades` to `packages:`, remove `telnet`, and align `sudo, adm, systemd-journal` group memberships.
+- [ ] 1.4 Remove `systemctl disable --now apt-daily.timer` and `apt-daily-upgrade.timer` from `runcmd`, and enable both timers (keep `timezone: America/Bogota` and `lock_passwd: false`).
 
 ## 2. Right-Size CPU, RAM, Allowance & Cap `tmpfs:`
 

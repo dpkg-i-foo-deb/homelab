@@ -25,8 +25,8 @@ Both Incus monitoring instances SHALL be destroyed and recreated using their can
 - **THEN** `incus list` shows `co-axm1-mon` (`10.0.7.10`) on `co-axm1-hv-01` and `de-fsn1-mon` (`10.0.251.11`) on `de-fsn1-hv-01`, their OS hostnames match, and no `monitoring` instance remains
 
 ### Requirement: cloud-init templates follow Debian 13 and OpenSSH best practices
-Both `infra/environments/{cube-server,vps-hetzner}/cloud-init/generic.yml.tftpl` templates SHALL use an `/etc/ssh/sshd_config.d/99-homelab.conf` drop-in (preserving Debian defaults), replace deprecated `ChallengeResponseAuthentication` with `KbdInteractiveAuthentication no`, install `systemd-container`, remove `telnet`, and configure required user groups (`sudo`, `adm`, `systemd-journal`) cleanly on first boot.
+Both `infra/environments/{cube-server,vps-hetzner}/cloud-init/generic.yml.tftpl` templates SHALL use an `/etc/ssh/sshd_config.d/99-homelab.conf` drop-in (preserving Debian defaults), replace deprecated `ChallengeResponseAuthentication` with `KbdInteractiveAuthentication no`, install `systemd-container` and `unattended-upgrades`, keep `apt-daily.timer` and `apt-daily-upgrade.timer` enabled for automated security updates, keep `timezone: America/Bogota`, remove `telnet`, and configure required user groups (`sudo`, `adm`, `systemd-journal`) cleanly on first boot.
 
 #### Scenario: Newly provisioned monitoring containers boot clean from updated cloud-init
 - **WHEN** `co-axm1-mon` and `de-fsn1-mon` boot for the first time
-- **THEN** `machinectl shell bmc@` works immediately, SSH preserves Debian's `sshd_config.d/*.conf` drop-in mechanism, and `/var/log/journal` starts cleanly in `Storage=persistent` + `SplitMode=uid` mode
+- **THEN** `machinectl shell bmc@` works immediately, `apt-daily.timer` and `apt-daily-upgrade.timer` are enabled and active with `unattended-upgrades` installed, SSH preserves Debian's `sshd_config.d/*.conf` drop-in mechanism, and `/var/log/journal` starts cleanly in `Storage=persistent` + `SplitMode=uid` mode

@@ -73,9 +73,9 @@ Current total (from `./scripts/audit_tofu_limits.py`): **`31 vCPUs` | `86.00 GiB
 | 3 | Missing `systemd-container` in `packages:` | Medium | Add `systemd-container` so `machinectl shell bmc@` works on first boot |
 | 4 | `telnet` in `packages:` | Low | Remove `telnet` (legacy/insecure); keep `curl`, add `netcat-openbsd` only if desired |
 | 5 | `bmc` / `ansible` lack `sudo`, `adm`, `systemd-journal` in `groups:` | Low | Add `sudo, adm, systemd-journal` on first boot (keeps cloud-init aligned with `roles/base`) |
-| 6 | `lock_passwd: false` on `ansible` while `ssh_pwauth: False` | Low | Keep `lock_passwd: false` only if console fallback is needed; confirm for `ansible` (Open Question 1) |
-| 7 | `timezone: America/Bogota` on `vps-hetzner` (Falkenstein DE) | Info | Confirm intentional (same TZ for operator consistency) vs `UTC` (Open Question 2) |
-| 8 | `runcmd` disables `apt-daily.timer` & `apt-daily-upgrade.timer` | Medium | Confirm intentional (NVMe endurance / manual upgrades) vs keeping security patches (Open Question 3) |
+| 6 | `lock_passwd: false` on `ansible` while `ssh_pwauth: False` | Low | Keep `lock_passwd: false` for now (preserves `incus console` fallback); revisit in Ansible user hardening ROADMAP task |
+| 7 | `timezone: America/Bogota` on `vps-hetzner` (Falkenstein DE) | Info | **Keep `America/Bogota`** (confirmed by user for debugging simplicity) |
+| 8 | `runcmd` disables `apt-daily.timer` & `apt-daily-upgrade.timer` | **High** | **Remove those disables** and install/enable `unattended-upgrades` in `cloud-init` (confirmed by user for automated security patches) |
 | 9 | Missing `hostname` / `manage_etc_hosts` note | Info | Incus sets hostname from `name` (`co-axm1-mon` / `de-fsn1-mon`); leave `manage_etc_hosts` off so Ansible owns `/etc/hosts` cleanly |
 
 ## 4. `monitoring` Destroy & Rename Plan
@@ -94,7 +94,7 @@ No other `.tofu` file references the Incus instance name `monitoring` (only `ovn
 4. Run `tofu apply` on bastion (first containers created with the new `cloud-init/generic.yml.tftpl`!).
 5. Run `ansible-playbook ansible/playbooks/base.yml --limit co-axm1-mon,de-fsn1-mon --ask-vault-pass --ask-become-pass` and `monitoring.yml` (never full `site.yml`!).
 
-## 5. Open Questions
-1. Should `ansible` keep `lock_passwd: false` in `cloud-init` (for `incus console`), or lock password (`lock_passwd: true`, SSH key + `NOPASSWD:ALL` only)?
-2. Keep `timezone: America/Bogota` on `de-fsn1` (operator TZ consistency), or switch to `UTC`?
-3. Keep `apt-daily-upgrade.timer` disabled (NVMe endurance / manual updates), or re-enable unattended security upgrades on containers?
+## 5. Decisions Resolved
+1. **`ansible` `lock_passwd`:** Kept `false` for now (console fallback; full SSH/sudo hardening tracked separately on `ROADMAP.md`).
+2. **`timezone` on `de-fsn1`:** Kept `America/Bogota` for operator debugging simplicity.
+3. **`apt-daily.timer` / `apt-daily-upgrade.timer`:** **Enabled** (paired with `unattended-upgrades` package) so containers receive automated security updates for basic vulnerabilities.
