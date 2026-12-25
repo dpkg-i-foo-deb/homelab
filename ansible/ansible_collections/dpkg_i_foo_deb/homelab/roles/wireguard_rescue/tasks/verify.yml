@@ -1,16 +1,37 @@
 ---
-- name: Gather service facts for wg-rescue verification
-  ansible.builtin.service_facts:
+- name: Check wg-quick rescue service active state via systemctl
+  ansible.builtin.command:
+    # wg-quick@.service is Type=oneshot + RemainAfterExit=yes, so service_facts
+    # does not report state=running even when ActiveState=active.
+    argv:
+      - systemctl
+      - is-active
+      - "wg-quick@{{ wg_rescue_interface }}.service"
+  register: wg_rescue_verify_service_active
+  changed_when: false
+  check_mode: false
 
-- name: Assert wg-quick rescue unit is enabled and running
+- name: Check wg-quick rescue service enabled state via systemctl
+  ansible.builtin.command:
+    # Paired with is-active above for read-only verification of oneshot unit.
+    argv:
+      - systemctl
+      - is-enabled
+      - "wg-quick@{{ wg_rescue_interface }}.service"
+  register: wg_rescue_verify_service_enabled
+  changed_when: false
+  check_mode: false
+
+- name: Assert wg-quick rescue unit is enabled and active
   ansible.builtin.assert:
     that:
-      - "('wg-quick@' ~ wg_rescue_interface ~ '.service') in ansible_facts.services"
-      - "ansible_facts.services['wg-quick@' ~ wg_rescue_interface ~ '.service'].state == 'running'"
-      - "ansible_facts.services['wg-quick@' ~ wg_rescue_interface ~ '.service'].status == 'enabled'"
+      - wg_rescue_verify_service_active.stdout | trim == 'active'
+      - wg_rescue_verify_service_enabled.stdout | trim == 'enabled'
     fail_msg: >-
-      Expected wg-quick@{{ wg_rescue_interface }}.service to be enabled and running
-      on {{ inventory_hostname }}.
+      Service wg-quick@{{ wg_rescue_interface }}.service is not enabled and active
+      on {{ inventory_hostname }}
+      (active={{ wg_rescue_verify_service_active.stdout | trim }},
+      enabled={{ wg_rescue_verify_service_enabled.stdout | trim }}).
 
 - name: Inspect wg-rescue config file permissions
   become: true
@@ -29,23 +50,28 @@
       Expected /etc/wireguard/{{ wg_rescue_interface }}.conf (root:root 0600)
       on {{ inventory_hostname }}.
 
-- name: Check wg-rescue interface presence and address
-  ansible.builtin.assert:
-    that:
-      - wg_rescue_interface in ansible_facts.interfaces
-      - ansible_facts[wg_rescue_interface].ipv4 is defined
-      - ansible_facts[wg_rescue_interface].ipv4.address == (wg_rescue_address.split('/')[0])
-    fail_msg: >-
-      Expected {{ wg_rescue_interface }} with IPv4 {{ wg_rescue_address.split('/')[0] }}
-      on {{ inventory_hostname }}.
+- name: Refresh network facts for wg-rescue interface verification
+  ansible.builtin.setup:
+    gather_subset:
+      - '!all'
+      - '!min'
+      - network
 
-- name: Check wg-rescue interface MTU
+- name: Compute normalized interface fact key for wg-rescue
+  ansible.builtin.set_fact:
+    wg_rescue_verify_iface_fact: "{{ wg_rescue_interface | replace('-', '_') }}"
+
+- name: Check wg-rescue interface IPv4 address and MTU
   ansible.builtin.assert:
     that:
-      - (ansible_facts[wg_rescue_interface].mtu | int) == (wg_rescue_mtu | int)
+      - wg_rescue_verify_iface_fact in ansible_facts
+      - ansible_facts[wg_rescue_verify_iface_fact].ipv4 is defined
+      - ansible_facts[wg_rescue_verify_iface_fact].ipv4.address == (wg_rescue_address.split('/')[0])
+      - (ansible_facts[wg_rescue_verify_iface_fact].mtu | int) == (wg_rescue_mtu | int)
     fail_msg: >-
-      Expected {{ wg_rescue_interface }} MTU {{ wg_rescue_mtu }} on {{ inventory_hostname }}
-      (found {{ ansible_facts[wg_rescue_interface].mtu | default('unknown') }}).
+      Interface {{ wg_rescue_interface }} (fact key {{ wg_rescue_verify_iface_fact }})
+      did not match expected IPv4 {{ wg_rescue_address.split('/')[0] }} and MTU {{ wg_rescue_mtu }}
+      on {{ inventory_hostname }}.
 
 - name: Verify wg-rescue is reachable via ICMP to hub from spoke
   ansible.builtin.command:
@@ -71,6 +97,9 @@
       Ping to wg-rescue hub {{ wg_rescue_hub_host }} failed:
       {{ wg_rescue_verify_ping.stdout }} {{ wg_rescue_verify_ping.stderr }}
   when: wg_rescue_role == 'spoke'
+
+- name: Gather service facts for NetworkManager detection
+  ansible.builtin.service_facts:
 
 - name: Record whether NetworkManager is active for wg-rescue verification
   ansible.builtin.set_fact:
