@@ -6,11 +6,11 @@ All existing host-level ports and WireGuard references were searched across `inf
 
 | Resource | Existing Allocation | Status |
 |---|---|---|
-| `51820–51823/udp` | Legacy `vpn-gateway` proxy ports (forbidden in `wireguard_underlay` & `ovn_ic`) | Reserved / Do not use |
+| `51820–51823/udp` | Retired legacy `vpn-gateway` proxy ports (machines destroyed) | **Reclaimed** (`51820/udp` used for `wg-rescue`; kept in `ovn_forbidden_ports` and `wireguard_underlay` guard) |
 | `51830/udp` | `wg-ovn` hub on `de-fsn1-hv-01` (`46.224.174.85:51830`) | Active |
 | `80`, `443` | `incus_network_forward` → `reverse-proxy` (Caddy) on both sites | Active |
 | `6645`, `6646` | OVN-IC NB/SB DBs (bound strictly to `10.250.0.1`) | Active |
-| **`51831/udp`** | **Proposed `wg-rescue` hub on `de-fsn1-hv-01` (`46.224.174.85:51831`)** | **Free** *(confirm live with `ss -lunp` + Hetzner Cloud Firewall in Phase 0)* |
+| **`51820/udp`** | **Proposed `wg-rescue` hub on `de-fsn1-hv-01` (`46.224.174.85:51820`)** | **Reclaimed & free** *(confirm live with `ss -lunp` + Hetzner Cloud Firewall in Phase 0)* |
 
 | Subnet | Allocation |
 |---|---|
@@ -24,12 +24,12 @@ All existing host-level ports and WireGuard references were searched across `inf
 ## 2. Topology & Addressing
 
 ```text
-  Android Tablet (tab-admin-01, 10.255.0.10/24)
-                 │  UDP 51831 (Keepalive 25s)
+  Android Tablet (tab-admin-01, 10.255.0.100/24)
+                 │  UDP 51820 (Keepalive 25s)
                  ▼
-  de-fsn1-hv-01 [HUB] (46.224.174.85:51831, 10.255.0.1/24)
+  de-fsn1-hv-01 [HUB] (46.224.174.85:51820, 10.255.0.1/24)
                  ▲
-                 │  UDP 51831 (Keepalive 25s)
+                 │  UDP 51820 (Keepalive 25s)
   co-axm1-hv-01 [SPOKE] (NATed, 10.255.0.2/24)
 ```
 
@@ -37,11 +37,11 @@ All existing host-level ports and WireGuard references were searched across `inf
 |---|---|---|---|---|---|
 | `de-fsn1-hv-01` | Hub | `10.255.0.1/24` | — | — | Private key in `host_vars/de-fsn1-hv-01/vault.yml` (`vault_wg_rescue_private_key`) |
 | `co-axm1-hv-01` | Spoke (hypervisor) | `10.255.0.2/24` | `10.255.0.2/32` | `10.255.0.0/24` | Private key in `host_vars/co-axm1-hv-01/vault.yml` (`vault_wg_rescue_private_key`) |
-| `tab-admin-01` *(placeholder)* | Spoke (roaming client) | `10.255.0.10/24` | `10.255.0.10/32` | `10.255.0.0/24` | Keypair generated **on the Android tablet**; only public key in `group_vars/wireguard_rescue.yml` |
+| `tab-admin-01` *(placeholder)* | Spoke (roaming client) | `10.255.0.100/24` | `10.255.0.100/32` | `10.255.0.0/24` | Keypair generated **on the Android tablet**; only public key in `group_vars/wireguard_rescue.yml` |
 
 Address allocation convention for future growth:
-- `.1`–`.9`: Infrastructure hosts (`de-fsn1-hv-01` = `.1`, `co-axm1-hv-01` = `.2`, future GL.iNet router = `.3`).
-- `.10`–`.254`: Operator roaming client devices (`tab-admin-01` = `.10`).
+- `.1`–`.99`: Infrastructure hosts (`de-fsn1-hv-01` = `.1`, `co-axm1-hv-01` = `.2`, future GL.iNet router = `.3`, future hypervisors/nodes = `.4`–`.99`).
+- `.100`–`.254`: Operator/admin roaming client devices (`tab-admin-01` = `.100`).
 
 ## 3. Why a Separate Role (`roles/wireguard_rescue`) Instead of Reusing `roles/wireguard_underlay`
 
@@ -63,7 +63,7 @@ Address allocation convention for future growth:
 
 1. `roles/wireguard_underlay/defaults/main.yml` — add `wg_allowed_extra_interfaces: []` (set to `['wg-rescue']` in `inventory/production/group_vars/wireguard_underlay.yml`).
 2. `roles/wireguard_underlay/tasks/verify.yml` — update the 3 hygiene assertions (`/etc/wireguard` files, `wg show interfaces`, running `wg-quick@*` services) to reject anything outside `[wg_interface] + wg_allowed_extra_interfaces`.
-3. `roles/ovn_ic/defaults/main.yml` — append `51831` to `ovn_forbidden_ports`.
+3. `roles/ovn_ic/defaults/main.yml` — keep `51820` in `ovn_forbidden_ports` (and `51820–51823` forbidden in `wireguard_underlay`), preventing any OVN or `wg-ovn` collision with `wg-rescue`.
 
 ## 6. Android Tablet Setup (Zero-Secret Workflow)
 
@@ -71,10 +71,10 @@ Address allocation convention for future growth:
 2. Create a new tunnel **from scratch** → tap the generate button to create the keypair on-device (private key never leaves the tablet).
 3. Copy **only the Public Key** into `ansible/inventory/production/group_vars/wireguard_rescue.yml` under `wg_rescue_clients`.
 4. Fill in the remaining fields in the app after Ansible runs:
-   - **Interface → Addresses:** `10.255.0.10/24`
+   - **Interface → Addresses:** `10.255.0.100/24`
    - **Interface → MTU:** `1420` *(optional; leave DNS blank)*
    - **Peer → Public key:** `de-fsn1-hv-01`'s `wg_rescue_public_key`
-   - **Peer → Endpoint:** `46.224.174.85:51831`
+   - **Peer → Endpoint:** `46.224.174.85:51820`
    - **Peer → AllowedIPs:** `10.255.0.0/24`
    - **Peer → Persistent keepalive:** `25`
 5. Test SSH directly to `10.255.0.1` (`de-fsn1-hv-01`) and `10.255.0.2` (`co-axm1-hv-01`) — zero dependency on Caddy or OVN.
@@ -82,5 +82,5 @@ Address allocation convention for future growth:
 ## 7. Open Questions
 
 1. **Tablet peer name:** Placeholder is `tab-admin-01`. Rename to anything you prefer (e.g., `android-tab`, `galaxy-tab`, etc.) before applying.
-2. **Hetzner Cloud Firewall / host firewall:** Confirm inbound **UDP `51831`** is permitted on `de-fsn1-hv-01` (both Hetzner Cloud Console firewall if enabled, and `nftables`/`ufw` if active).
+2. **Hetzner Cloud Firewall / host firewall:** Confirm inbound **UDP `51820`** is permitted on `de-fsn1-hv-01` (both Hetzner Cloud Console firewall if enabled, and `nftables`/`ufw` if active).
 3. **SSH restriction on `wg-rescue`:** Keep standard `sshd` listening on all interfaces (default, matches existing OOB) — or later restrict/add `AllowUsers` rules in a separate hardening task.

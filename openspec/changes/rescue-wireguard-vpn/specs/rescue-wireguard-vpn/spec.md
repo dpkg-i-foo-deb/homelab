@@ -1,11 +1,11 @@
 ## ADDED Requirements
 
 ### Requirement: Independent rescue WireGuard hub-and-spoke VPN
-The system SHALL provide an encrypted, Ansible-managed host-level WireGuard rescue VPN (`wg-rescue`, subnet `10.255.0.0/24`, UDP `51831`) that is strictly isolated from `wg-ovn` (`51830/udp`, `10.250.0.0/24`) and connects roaming operator clients (starting with an Android tablet) to both `de-fsn1-hv-01` (hub, `10.255.0.1/24`) and `co-axm1-hv-01` (spoke, `10.255.0.2/24`) without depending on reverse proxies, OVN, or `wg-ovn`.
+The system SHALL provide an encrypted, Ansible-managed host-level WireGuard rescue VPN (`wg-rescue`, subnet `10.255.0.0/24`, UDP `51820`) that is strictly isolated from `wg-ovn` (`51830/udp`, `10.250.0.0/24`) and connects roaming operator clients (starting at `10.255.0.100/24`, leaving `.1–.99` for infrastructure hosts) to both `de-fsn1-hv-01` (hub, `10.255.0.1/24`) and `co-axm1-hv-01` (spoke, `10.255.0.2/24`) without depending on reverse proxies, OVN, or `wg-ovn`.
 
 #### Scenario: Roaming client reaches both hypervisors via SSH
-- **WHEN** the Android tablet enables its `wg-rescue` tunnel off-LAN (e.g., cellular)
-- **THEN** it completes a WireGuard handshake with `46.224.174.85:51831` and can SSH directly to `10.255.0.1` (`de-fsn1-hv-01`) and `10.255.0.2` (`co-axm1-hv-01`)
+- **WHEN** the Android tablet (`10.255.0.100/24`) enables its `wg-rescue` tunnel off-LAN (e.g., cellular)
+- **THEN** it completes a WireGuard handshake with `46.224.174.85:51820` and can SSH directly to `10.255.0.1` (`de-fsn1-hv-01`) and `10.255.0.2` (`co-axm1-hv-01`)
 
 #### Scenario: Scoped routing preserves normal traffic and out-of-band access
 - **WHEN** `wg-rescue` is active on any hypervisor or client
@@ -17,4 +17,4 @@ The system SHALL provide an encrypted, Ansible-managed host-level WireGuard resc
 
 #### Scenario: Non-conflicting UDP port and subnet
 - **WHEN** `wg-rescue` is deployed on `de-fsn1-hv-01` and `co-axm1-hv-01`
-- **THEN** it binds UDP `51831` (not colliding with `51820–51823/udp` or `wg-ovn` `51830/udp`) and `ovn_forbidden_ports` includes `51831`
+- **THEN** it binds UDP `51820` (reclaimed from the retired `vpn-gateway`, not colliding with `wg-ovn` `51830/udp`) and `ovn_forbidden_ports` includes `51820`
