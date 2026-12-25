@@ -22,9 +22,9 @@ resource "incus_instance" "dns_home" {
 
   config = {
     "boot.autostart"              = true
-    "limits.cpu"                  = 2
+    "limits.cpu"                  = 1
     "limits.cpu.allowance"        = "50%"
-    "limits.memory"               = "8GiB"
+    "limits.memory"               = "2GiB"
     "cloud-init.user-data" = templatefile(
       "${path.root}/cloud-init/generic.yml.tftpl",
       {
@@ -75,6 +75,7 @@ resource "incus_instance" "dns_home" {
     properties = {
       path   = "/tmp"
       source = "tmpfs:"
+      size   = "256MiB"
     }
   }
 
@@ -84,6 +85,7 @@ resource "incus_instance" "dns_home" {
     properties = {
       path   = "/var/tmp"
       source = "tmpfs:"
+      size   = "128MiB"
     }
   }
 
@@ -93,6 +95,7 @@ resource "incus_instance" "dns_home" {
     properties = {
       path   = "/var/log/journal"
       source = "tmpfs:"
+      size   = "128MiB"
     }
   }
 
@@ -104,9 +107,9 @@ resource "incus_instance" "dns_vpn" {
 
   config = {
     "boot.autostart"              = true
-    "limits.cpu"                  = 2
+    "limits.cpu"                  = 1
     "limits.cpu.allowance"        = "50%"
-    "limits.memory"               = "8GiB"
+    "limits.memory"               = "2GiB"
     "cloud-init.user-data" = templatefile(
       "${path.root}/cloud-init/generic.yml.tftpl",
       {
@@ -157,6 +160,7 @@ resource "incus_instance" "dns_vpn" {
     properties = {
       path   = "/tmp"
       source = "tmpfs:"
+      size   = "256MiB"
     }
   }
 
@@ -166,6 +170,7 @@ resource "incus_instance" "dns_vpn" {
     properties = {
       path   = "/var/tmp"
       source = "tmpfs:"
+      size   = "128MiB"
     }
   }
 
@@ -175,6 +180,7 @@ resource "incus_instance" "dns_vpn" {
     properties = {
       path   = "/var/log/journal"
       source = "tmpfs:"
+      size   = "128MiB"
     }
   }
 
@@ -186,9 +192,9 @@ resource "incus_instance" "dns_homelab" {
 
   config = {
     "boot.autostart"              = true
-    "limits.cpu"                  = 2
+    "limits.cpu"                  = 1
     "limits.cpu.allowance"        = "50%"
-    "limits.memory"               = "8GiB"
+    "limits.memory"               = "2GiB"
     "cloud-init.user-data" = templatefile(
       "${path.root}/cloud-init/generic.yml.tftpl",
       {
@@ -239,6 +245,7 @@ resource "incus_instance" "dns_homelab" {
     properties = {
       path   = "/tmp"
       source = "tmpfs:"
+      size   = "256MiB"
     }
   }
 
@@ -248,6 +255,7 @@ resource "incus_instance" "dns_homelab" {
     properties = {
       path   = "/var/tmp"
       source = "tmpfs:"
+      size   = "128MiB"
     }
   }
 
@@ -257,6 +265,7 @@ resource "incus_instance" "dns_homelab" {
     properties = {
       path   = "/var/log/journal"
       source = "tmpfs:"
+      size   = "128MiB"
     }
   }
 

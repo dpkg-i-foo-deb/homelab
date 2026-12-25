@@ -8,7 +8,7 @@ users:
     shell: /bin/bash
     homedir: /home/${lxc_username}
     sudo: ALL=(ALL) NOPASSWD:ALL
-    groups: users
+    groups: users, sudo, adm, systemd-journal
     lock_passwd: false
     ssh_authorized_keys:
       - ${ssh_public_key}
@@ -19,34 +19,34 @@ users:
     shell: /bin/bash
     homedir: /home/ansible
     sudo: ALL=(ALL) NOPASSWD:ALL
-    groups: users, sys
+    groups: users, sys, sudo, adm, systemd-journal
     lock_passwd: false
     ssh_authorized_keys:
       - ${ssh_public_key}
       - ${ssh_automation_key}
     passwd: ${ansible_password}
-ssh_pwauth: False
+ssh_pwauth: false
 packages:
   - podman
   - openssh-server
   - acl
   - curl
-  - telnet
   - traceroute
+  - systemd-container
+  - unattended-upgrades
 timezone: America/Bogota
 write_files:
-  - path: /etc/ssh/sshd_config
-    permissions: "0600"
+  - path: /etc/ssh/sshd_config.d/99-homelab.conf
+    permissions: "0644"
     content: |
       Port 22
       ListenAddress 0.0.0.0
       PermitRootLogin no
       PasswordAuthentication no
-      ChallengeResponseAuthentication no
+      KbdInteractiveAuthentication no
       UsePAM yes
       X11Forwarding no
       PrintMotd no
-      Subsystem	sftp	/usr/lib/openssh/sftp-server
   # /var/log/journal is mounted on tmpfs (zero NVMe writes); Storage=persistent
   # enables native SplitMode=uid (user-<uid>.journal) for non-root journalctl --user.
   - path: /etc/systemd/journald.conf.d/10-homelab.conf
@@ -56,12 +56,13 @@ write_files:
       SplitMode=uid
       SystemMaxUse=100M
 
-# Kill timers that aren't so much useful on system containers and VMs
+# Keep apt-daily / apt-daily-upgrade enabled for unattended security upgrades;
+# kill timers that aren't useful on system containers.
 runcmd:
   - systemd-tmpfiles --create --prefix /var/log/journal
   - systemctl restart systemd-journald
-  - systemctl disable --now apt-daily.timer
-  - systemctl disable --now apt-daily-upgrade.timer
+  - systemctl enable --now apt-daily.timer
+  - systemctl enable --now apt-daily-upgrade.timer
   - systemctl disable --now man-db.timer
   - systemctl disable --now motd-news.timer
   - systemctl disable --now dpkg-db-backup.timer

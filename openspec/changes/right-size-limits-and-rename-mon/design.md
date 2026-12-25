@@ -57,7 +57,7 @@ Live host usage: **`6.9 GiB used / 87 GiB available`**. Current configured total
 | `registry` (`10.0.0.14`) | **`7.46 GiB`** | `8` / `80%` / `16 GiB` | `4` / `80%` / **`10 GiB`** | Raised from `4 GiB` draft after live measurement (Zot + Trivy + blobs cache) |
 | `monitoring` → **`co-axm1-mon`** (`10.0.7.10`) | `1.76 GiB` | `1` / `10%` / `2 GiB` | `4` / `75%` / **`8 GiB`** | Ready for Garage S3 + Prometheus + Thanos + OTel + Perses |
 | *(disposable)* `ovn-test-co` | `254.71 MiB` | — | *(remove)* | Tracked separately on ROADMAP |
-| **TOTAL (11 managed)** | **`~22.5 GiB` sum*** | **`31 vCPUs` \| `86.00 GiB`** | **`27 vCPUs` \| `58.00 GiB`** | **Leaves `36 GiB` (38%) free on `94 GiB` host (`51 GiB` less than old DNS/reg waste)** |
+| **TOTAL (11 managed)** | **`~22.5 GiB` sum*** | **`31 vCPUs` \| `86.00 GiB`** | **`29 vCPUs` \| `58.00 GiB`** | **Leaves `36 GiB` (38%) free on `94 GiB` host (`51 GiB` less than old DNS/reg waste)** |
 
 *`incus info` `Memory (current)` counts reclaimable Linux page cache inside each container cgroup, which is why the sum of container readings exceeds `free -h`'s `used` figure.*
 

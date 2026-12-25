@@ -12,7 +12,7 @@ resource "incus_instance" "knowledge" {
   image = "images:debian/trixie/cloud"
   config = {
     "boot.autostart"              = true
-    "limits.cpu"                  = 2
+    "limits.cpu"                  = 1
     "limits.cpu.allowance"        = "50%"
     "limits.memory"               = "512MiB"
     "cloud-init.user-data" = templatefile(
@@ -65,6 +65,7 @@ resource "incus_instance" "knowledge" {
     properties = {
       path   = "/tmp"
       source = "tmpfs:"
+      size   = "64MiB"
     }
   }
 
@@ -74,6 +75,7 @@ resource "incus_instance" "knowledge" {
     properties = {
       path   = "/var/tmp"
       source = "tmpfs:"
+      size   = "32MiB"
     }
   }
 
@@ -83,6 +85,7 @@ resource "incus_instance" "knowledge" {
     properties = {
       path   = "/var/log/journal"
       source = "tmpfs:"
+      size   = "128MiB"
     }
   }
 }

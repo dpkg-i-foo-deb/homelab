@@ -1,5 +1,5 @@
-resource "incus_storage_volume" "monitoring_data" {
-  name    = "monitoring_data"
+resource "incus_storage_volume" "co_axm1_mon_data" {
+  name    = "co-axm1-mon-data"
   pool    = var.virt_main_pool
   project = "default"
   config = {
@@ -7,8 +7,8 @@ resource "incus_storage_volume" "monitoring_data" {
   }
 }
 
-resource "incus_storage_volume" "monitoring_metrics" {
-  name    = "monitoring_metrics"
+resource "incus_storage_volume" "co_axm1_mon_metrics" {
+  name    = "co-axm1-mon-metrics"
   pool    = var.virt_main_pool
   project = "default"
   config = {
@@ -16,8 +16,8 @@ resource "incus_storage_volume" "monitoring_metrics" {
   }
 }
 
-resource "incus_storage_volume" "monitoring_logs" {
-  name    = "monitoring_logs"
+resource "incus_storage_volume" "co_axm1_mon_logs" {
+  name    = "co-axm1-mon-logs"
   pool    = var.virt_main_pool
   project = "default"
   config = {
@@ -26,22 +26,22 @@ resource "incus_storage_volume" "monitoring_logs" {
 }
 
 
-resource "incus_instance" "monitoring" {
-  name  = "monitoring"
+resource "incus_instance" "co_axm1_mon" {
+  name  = "co-axm1-mon"
   image = "images:debian/trixie/cloud"
 
   config = {
     "boot.autostart"              = true
-    "limits.cpu"                  = 1
-    "limits.cpu.allowance"        = "10%"
-    "limits.memory"               = "2GiB"
+    "limits.cpu"                  = 4
+    "limits.cpu.allowance"        = "75%"
+    "limits.memory"               = "8GiB"
     "cloud-init.user-data" = templatefile(
       "${path.root}/cloud-init/generic.yml.tftpl",
       {
         ssh_public_key           = var.ssh_public_key
         ssh_automation_key       = var.ssh_automation_key
         lxc_username             = "bmc"
-        lxc_username_description = "Monitoring Linux System Container"
+        lxc_username_description = "co-axm1-mon Monitoring Linux System Container"
         lxc_user_password        = var.lxc_user_password
         ansible_password         = var.ansible_password
       }
@@ -75,7 +75,7 @@ resource "incus_instance" "monitoring" {
     type = "disk"
     properties = {
       path   = "/home"
-      source = incus_storage_volume.monitoring_data.name
+      source = incus_storage_volume.co_axm1_mon_data.name
       pool   = var.virt_main_pool
     }
   }
@@ -85,7 +85,7 @@ resource "incus_instance" "monitoring" {
     type = "disk"
     properties = {
       path   = "/metrics"
-      source = incus_storage_volume.monitoring_metrics.name
+      source = incus_storage_volume.co_axm1_mon_metrics.name
       pool   = var.virt_main_pool
     }
   }
@@ -95,7 +95,7 @@ resource "incus_instance" "monitoring" {
     type = "disk"
     properties = {
       path   = "/logs"
-      source = incus_storage_volume.monitoring_logs.name
+      source = incus_storage_volume.co_axm1_mon_logs.name
       pool   = var.virt_main_pool
     }
   }
@@ -106,6 +106,7 @@ resource "incus_instance" "monitoring" {
     properties = {
       path   = "/tmp"
       source = "tmpfs:"
+      size   = "256MiB"
     }
   }
 
@@ -115,6 +116,7 @@ resource "incus_instance" "monitoring" {
     properties = {
       path   = "/var/tmp"
       source = "tmpfs:"
+      size   = "128MiB"
     }
   }
 
@@ -124,6 +126,7 @@ resource "incus_instance" "monitoring" {
     properties = {
       path   = "/var/log/journal"
       source = "tmpfs:"
+      size   = "128MiB"
     }
   }
 }

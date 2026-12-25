@@ -1,5 +1,5 @@
-resource "incus_storage_volume" "monitoring_data" {
-  name    = "monitoring_data"
+resource "incus_storage_volume" "de_fsn1_mon_data" {
+  name    = "de-fsn1-mon-data"
   pool    = var.virt_main_pool
   project = "default"
   config = {
@@ -7,21 +7,21 @@ resource "incus_storage_volume" "monitoring_data" {
   }
 }
 
-resource "incus_instance" "monitoring" {
-  name  = "monitoring"
+resource "incus_instance" "de_fsn1_mon" {
+  name  = "de-fsn1-mon"
   image = "images:debian/trixie/cloud"
   config = {
     "boot.autostart"       = true
     "limits.cpu"           = 1
-    "limits.cpu.allowance" = "20%"
-    "limits.memory"        = "512MiB"
+    "limits.cpu.allowance" = "50%"
+    "limits.memory"        = "768MiB"
     "cloud-init.user-data" = templatefile(
       "${path.root}/cloud-init/generic.yml.tftpl",
       {
         ssh_public_key           = var.ssh_public_key
         ssh_automation_key       = var.ssh_automation_key
         lxc_username             = "bmc"
-        lxc_username_description = "monitoring Linux System Container"
+        lxc_username_description = "de-fsn1-mon Monitoring Linux System Container"
         lxc_user_password        = var.lxc_user_password
         ansible_password         = var.ansible_password
       }
@@ -56,7 +56,7 @@ resource "incus_instance" "monitoring" {
     type = "disk"
     properties = {
       path   = "/home"
-      source = incus_storage_volume.monitoring_data.name
+      source = incus_storage_volume.de_fsn1_mon_data.name
       pool   = var.virt_main_pool
     }
   }
@@ -67,6 +67,7 @@ resource "incus_instance" "monitoring" {
     properties = {
       path   = "/tmp"
       source = "tmpfs:"
+      size   = "64MiB"
     }
   }
 
@@ -76,6 +77,7 @@ resource "incus_instance" "monitoring" {
     properties = {
       path   = "/var/tmp"
       source = "tmpfs:"
+      size   = "32MiB"
     }
   }
 
@@ -85,6 +87,7 @@ resource "incus_instance" "monitoring" {
     properties = {
       path   = "/var/log/journal"
       source = "tmpfs:"
+      size   = "128MiB"
     }
   }
 }

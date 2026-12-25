@@ -11,8 +11,8 @@ resource "incus_instance" "torrent" {
 
   config = {
     "boot.autostart"              = true
-    "limits.cpu"                  = 1
-    "limits.cpu.allowance"        = "10%"
+    "limits.cpu"                  = 2
+    "limits.cpu.allowance"        = "25%"
     "limits.memory"               = "4GiB"
     "cloud-init.user-data" = templatefile(
       "${path.root}/cloud-init/generic.yml.tftpl",
@@ -75,6 +75,7 @@ resource "incus_instance" "torrent" {
     properties = {
       path   = "/tmp"
       source = "tmpfs:"
+      size   = "256MiB"
     }
   }
 
@@ -84,6 +85,7 @@ resource "incus_instance" "torrent" {
     properties = {
       path   = "/var/tmp"
       source = "tmpfs:"
+      size   = "128MiB"
     }
   }
 
@@ -93,6 +95,7 @@ resource "incus_instance" "torrent" {
     properties = {
       path   = "/var/log/journal"
       source = "tmpfs:"
+      size   = "128MiB"
     }
   }
 }

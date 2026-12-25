@@ -14,8 +14,8 @@ resource "incus_instance" "reverse_proxy" {
   config = {
     "boot.autostart"       = true
     "limits.cpu"           = 2
-    "limits.cpu.allowance" = "20%"
-    "limits.memory"        = "1500MiB"
+    "limits.cpu.allowance" = "50%"
+    "limits.memory"        = "768MiB"
     "cloud-init.user-data" = templatefile(
       "${path.root}/cloud-init/generic.yml.tftpl",
       {
@@ -61,6 +61,25 @@ resource "incus_instance" "reverse_proxy" {
     }
   }
 
+  device {
+    name = "tmp"
+    type = "disk"
+    properties = {
+      path   = "/tmp"
+      source = "tmpfs:"
+      size   = "64MiB"
+    }
+  }
+
+  device {
+    name = "vartmp"
+    type = "disk"
+    properties = {
+      path   = "/var/tmp"
+      source = "tmpfs:"
+      size   = "32MiB"
+    }
+  }
 
   device {
     name = "journal"
@@ -68,6 +87,7 @@ resource "incus_instance" "reverse_proxy" {
     properties = {
       path   = "/var/log/journal"
       source = "tmpfs:"
+      size   = "128MiB"
     }
   }
 }
