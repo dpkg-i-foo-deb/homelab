@@ -16,6 +16,7 @@ Hybrid Infrastructure-as-Code homelab split across two independent **Incus** sit
 | **Hypervisor** | `co-axm1-hv-01` (`192.168.8.10`) | `de-fsn1-hv-01` (`46.224.174.85`) |
 | **Incus Remote / Role** | `cube` · bare metal (NetworkManager) | `hetzner-vps` · cloud VPS (`ifupdown`) |
 | **Overlay Underlay (`wg-ovn`)** | `10.250.0.2/24` (spoke, MTU `1420`) | `10.250.0.1/24` (hub + OVN-IC DBs, UDP `51830`) |
+| **Rescue VPN (`wg-rescue`)** | `10.255.0.2/24` (spoke, MTU `1420`) | `10.255.0.1/24` (hub, UDP `51820`; admin clients `.100+`) |
 | **OVN Uplink Bridge** | `ovn-uplink` (`10.240.0.1/24`, range `.10–.250`) | `ovn-uplink` (`10.241.0.1/24`, range `.10–.250`) |
 | **Workload Subnets (MTU `1360`)** | `10.0.0.0/24`–`10.0.8.0/24` | `10.0.251.0/24`, `10.0.253.0/24`, `10.0.254.0/24` |
 | **Ingress Entry** | `192.168.8.10` (`53`, `80`, `443` TCP+UDP) | `46.224.174.85` (`80`, `443` TCP+UDP) |
@@ -27,11 +28,14 @@ Hybrid Infrastructure-as-Code homelab split across two independent **Incus** sit
 
 All workload networks are native Incus OVN networks (`bridge.mtu = 1360`, `ipv4.nat = true`, `ipv6.address = "none"`) riding Geneve encapsulation over `wg-ovn` (`10.250.0.0/24`, MTU `1420`). Same-name networks peer via `ovn-ic`, while cross-name networks peer via point-to-point `ovn-ic-peer` transit switches.
 
+A separate, OVN-independent rescue WireGuard mesh (`wg-rescue`, `10.255.0.0/24`, UDP `51820`) connects both hypervisors and roaming operator clients (`.100+`, e.g., `tab-admin-01` at `10.255.0.100`) for direct SSH independent of reverse proxies or OVN.
+
 ```mermaid
 flowchart LR
   subgraph CO["co-axm1 (cube-server · 192.168.8.10)"]
     co_up["ovn-uplink (10.240.0.1/24)"]
     co_wg["wg-ovn (10.250.0.2/24 · spoke)"]
+    co_rescue["wg-rescue (10.255.0.2/24 · spoke)"]
     co_trusted["trusted (10.0.0.0/24)"]
     co_mgmt["management (10.0.1.0/24)"]
     co_dns["dns (10.0.2.0/24)"]
@@ -45,13 +49,18 @@ flowchart LR
   subgraph DE["de-fsn1 (vps-hetzner · 46.224.174.85)"]
     de_up["ovn-uplink (10.241.0.1/24)"]
     de_wg["wg-ovn (10.250.0.1/24 · hub + IC DBs)"]
+    de_rescue["wg-rescue (10.255.0.1/24 · hub)"]
     de_mgmt["management (10.0.251.0/24)"]
     de_dmz["dmz (10.0.253.0/24)"]
     de_trusted["trusted (10.0.254.0/24)"]
     de_smoke["ovn-smoke (10.242.2.0/24 · test)"]
   end
 
+  tab["tab-admin-01 (10.255.0.100/24 · Android)"]
+
   co_wg <-->|"WireGuard UDP 51830 (Geneve MTU 1360)"| de_wg
+  co_rescue <-->|"WireGuard UDP 51820 (rescue SSH)"| de_rescue
+  tab <-->|"WireGuard UDP 51820"| de_rescue
 
   co_trusted <-->|"ovn-ic: trusted"| de_trusted
   co_mgmt <-->|"ovn-ic: management"| de_mgmt
@@ -222,6 +231,7 @@ flowchart LR
 | Site | Network | Type | CIDR | MTU | Notes |
 | --- | --- | --- | --- | --- | --- |
 | Both | `wg-ovn` | WireGuard | `10.250.0.0/24` | `1420` | Underlay (`de-fsn1` `.1` hub, `co-axm1` `.2` spoke, UDP `51830`) |
+| Both | `wg-rescue` | WireGuard | `10.255.0.0/24` | `1420` | Rescue SSH (`de-fsn1` `.1` hub, `co-axm1` `.2` spoke, admin clients `.100+`, UDP `51820`) |
 | `co-axm1` | `ovn-uplink` | Bridge | `10.240.0.1/24` | `1500` | OVN external range `10.240.0.10-10.240.0.250` |
 | `co-axm1` | `trusted` | OVN | `10.0.0.1/24` | `1360` | Peered with `de-fsn1` `trusted` via `ovn-ic` |
 | `co-axm1` | `management` | OVN | `10.0.1.1/24` | `1360` | Peered with `de-fsn1` `management` via `ovn-ic` |

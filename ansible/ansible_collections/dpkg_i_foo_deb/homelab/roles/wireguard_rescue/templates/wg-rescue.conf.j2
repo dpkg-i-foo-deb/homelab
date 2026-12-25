@@ -1,0 +1,47 @@
+# Managed by Ansible (dpkg_i_foo_deb.homelab.wireguard_rescue).
+# Do not edit manually; changes will be overwritten.
+[Interface]
+Address = {{ wg_rescue_address }}
+PrivateKey = {{ vault_wg_rescue_private_key }}
+{% if wg_rescue_role == 'hub' %}
+ListenPort = {{ wg_rescue_port }}
+{% endif %}
+MTU = {{ wg_rescue_mtu }}
+SaveConfig = false
+{% if wg_rescue_role == 'hub' %}
+{% for peer in groups[wg_rescue_group_name] | sort %}
+{% if peer != inventory_hostname %}
+
+# Hypervisor peer: {{ peer }}
+[Peer]
+PublicKey = {{ hostvars[peer]['wg_rescue_public_key'] }}
+{% if vault_wg_rescue_preshared_keys is defined and peer in vault_wg_rescue_preshared_keys %}
+PresharedKey = {{ vault_wg_rescue_preshared_keys[peer] }}
+{% endif %}
+AllowedIPs = {{ hostvars[peer]['wg_rescue_address'].split('/')[0] }}/32
+{% endif %}
+{% endfor %}
+{% for client in wg_rescue_clients | default([]) %}
+{% if (client.public_key | default('') | trim | length) > 0 %}
+
+# Admin client peer: {{ client.name }}
+[Peer]
+PublicKey = {{ client.public_key | trim }}
+{% if vault_wg_rescue_client_psks is defined and client.name in vault_wg_rescue_client_psks %}
+PresharedKey = {{ vault_wg_rescue_client_psks[client.name] }}
+{% endif %}
+AllowedIPs = {{ client.address.split('/')[0] }}/32
+{% endif %}
+{% endfor %}
+{% else %}
+
+# Hub: {{ wg_rescue_hub_host }}
+[Peer]
+PublicKey = {{ hostvars[wg_rescue_hub_host]['wg_rescue_public_key'] }}
+{% if vault_wg_rescue_preshared_keys is defined and wg_rescue_hub_host in vault_wg_rescue_preshared_keys %}
+PresharedKey = {{ vault_wg_rescue_preshared_keys[wg_rescue_hub_host] }}
+{% endif %}
+Endpoint = {{ hostvars[wg_rescue_hub_host]['wg_rescue_endpoint'] }}
+AllowedIPs = {{ wg_rescue_subnet }}
+PersistentKeepalive = {{ wg_rescue_keepalive }}
+{% endif %}

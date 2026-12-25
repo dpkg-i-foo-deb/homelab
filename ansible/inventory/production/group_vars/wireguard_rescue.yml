@@ -1,0 +1,16 @@
+---
+wg_rescue_interface: wg-rescue
+wg_rescue_port: 51820
+wg_rescue_subnet: 10.255.0.0/24
+wg_rescue_mtu: 1420
+wg_rescue_keepalive: 25
+wg_rescue_hub_host: de-fsn1-hv-01
+
+# Roaming operator/admin client peers (infrastructure nodes use .1-.99;
+# admin clients start at .100). Generate each keypair directly on the device
+# and commit ONLY the public_key here. Entries with an empty public_key are
+# skipped until populated.
+wg_rescue_clients:
+  - name: tab-admin-01
+    address: 10.255.0.100/24
+    public_key: "LSIvgCrEc158njabaUKSdIElnZVhoU4rzlJVcP67kU0="

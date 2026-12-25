@@ -1,0 +1,11 @@
+---
+wg_rescue_interface: wg-rescue
+wg_rescue_port: 51820
+wg_rescue_subnet: 10.255.0.0/24
+wg_rescue_mtu: 1420
+wg_rescue_keepalive: 25
+wg_rescue_hub_host: de-fsn1-hv-01
+wg_rescue_group_name: wireguard_rescue
+wg_rescue_sysctl_file: /etc/sysctl.d/91-wireguard-rescue.conf
+wg_rescue_nm_dropin_path: /etc/NetworkManager/conf.d/91-wireguard-rescue-unmanaged.conf
+wg_rescue_clients: []

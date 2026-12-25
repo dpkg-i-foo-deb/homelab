@@ -157,24 +157,35 @@
     hidden: true
   register: wg_verify_dir_files
 
-- name: Verify /etc/wireguard contains only the tracked tunnel config
+- name: Build allow-list of Ansible-managed WireGuard interfaces
+  ansible.builtin.set_fact:
+    wg_verify_allowed_ifaces: "{{ [wg_interface] + (wg_allowed_extra_interfaces | default([])) }}"
+    wg_verify_allowed_configs: >-
+      {{ ([wg_interface] + (wg_allowed_extra_interfaces | default([])))
+         | map('regex_replace', '$', '.conf') | list }}
+    wg_verify_allowed_units: >-
+      {{ ([wg_interface] + (wg_allowed_extra_interfaces | default([])))
+         | map('regex_replace', '^(.*)$', 'wg-quick@\\1.service') | list }}
+
+- name: Verify /etc/wireguard contains only tracked tunnel configs
   ansible.builtin.assert:
     that:
       - >-
         (wg_verify_dir_files.files | default([])
          | map(attribute='path')
          | map('basename')
-         | reject('equalto', wg_interface ~ '.conf')
+         | reject('in', wg_verify_allowed_configs)
          | list | length) == 0
     fail_msg: >-
       Untracked files found in /etc/wireguard on {{ inventory_hostname }}:
       {{ wg_verify_dir_files.files | default([])
          | map(attribute='path') | map('basename')
-         | reject('equalto', wg_interface ~ '.conf') | list }}.
+         | reject('in', wg_verify_allowed_configs) | list }}.
 
 - name: Inspect all active WireGuard interfaces
   become: true
   ansible.builtin.command:
+    # No native Ansible module lists all active kernel WireGuard interfaces.
     argv:
       - wg
       - show
@@ -183,17 +194,17 @@
   changed_when: false
   check_mode: false
 
-- name: Verify only the tracked WireGuard interface is active
+- name: Verify only tracked WireGuard interfaces are active
   ansible.builtin.assert:
     that:
       - >-
         (wg_verify_all_ifaces.stdout.split()
-         | reject('equalto', wg_interface)
+         | reject('in', wg_verify_allowed_ifaces)
          | list | length) == 0
     fail_msg: >-
       Untracked WireGuard interfaces active on {{ inventory_hostname }}:
       {{ wg_verify_all_ifaces.stdout.split()
-         | reject('equalto', wg_interface) | list }}.
+         | reject('in', wg_verify_allowed_ifaces) | list }}.
 
 - name: Gather service facts for WireGuard hygiene verification
   ansible.builtin.service_facts:
@@ -205,14 +216,16 @@
         (ansible_facts.services | dict2items
          | selectattr('value.state', 'equalto', 'running')
          | map(attribute='key')
-         | select('match', '^wg-quick@(?!' ~ (wg_interface | regex_escape) ~ '\.service$).+\.service$')
+         | select('match', '^wg-quick@.+\.service$')
+         | reject('in', wg_verify_allowed_units)
          | list | length) == 0
     fail_msg: >-
       Untracked wg-quick service running on {{ inventory_hostname }}:
       {{ ansible_facts.services | dict2items
          | selectattr('value.state', 'equalto', 'running')
          | map(attribute='key')
-         | select('match', '^wg-quick@(?!' ~ (wg_interface | regex_escape) ~ '\.service$).+\.service$')
+         | select('match', '^wg-quick@.+\.service$')
+         | reject('in', wg_verify_allowed_units)
          | list }}.
 
 - name: Record whether NetworkManager is active for WireGuard verification
