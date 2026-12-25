@@ -14,11 +14,11 @@ Before any live interface, tunnel, route, routing table, VPN service, or network
 - **THEN** active network managers, `/etc/wireguard/*`, `wg-quick@*` units, VPN packages/services, `ip -d link show`, `ip -4/-6 route show table all`, `ip rule show`, `/etc/iproute2/rt_tables*`, and `nft list tables` are captured and reviewed before producing exact per-host removal lists (with zero blind wildcard deletions)
 
 ### Requirement: Ansible and OpenTofu remain the sole source of truth for WireGuard and VPNs
-Only WireGuard interfaces and VPN services declared in Ansible SHALL remain enabled, configured, or present on hypervisors and system containers, with hygiene assertions owned by their respective roles (`wireguard_underlay` on hypervisors, `base` on containers).
+Only WireGuard interfaces and VPN services declared in Ansible SHALL remain enabled, configured, or present on hypervisors and system containers, with hygiene assertions owned by their respective roles (`wireguard_underlay` / `wireguard_rescue` on hypervisors, `base` on containers).
 
-#### Scenario: Hypervisors keep only wg-ovn
-- **WHEN** cleanup completes on `co-axm1-hv-01` and `de-fsn1-hv-01` and `wireguard_underlay.yml` runs
-- **THEN** `/etc/wireguard/` contains only `wg-ovn.conf` (`root:root`, `0600`), `wg show interfaces` reports only `wg-ovn`, no stray `wg-quick@*` unit runs, and untracked tunnels/configs such as `wg_rescue` and leftover manual `key_*` files are removed
+#### Scenario: Hypervisors keep only Ansible-managed WireGuard interfaces
+- **WHEN** `wireguard_underlay.yml` and `wireguard_rescue.yml` run on `co-axm1-hv-01` and `de-fsn1-hv-01`
+- **THEN** `/etc/wireguard/` contains only `wg-ovn.conf` and `wg-rescue.conf` (`root:root`, `0600`), `wg show interfaces` reports only `wg-ovn` and `wg-rescue`, and no stray `wg-quick@*` unit runs
 
 #### Scenario: System containers have no untracked WireGuard tunnels or host VPN daemons
 - **WHEN** cleanup completes across all 16 active system containers and `base.yml --tags verify` runs
