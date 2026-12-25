@@ -1,0 +1,33 @@
+# Proposal: HA Distributed Datastore (`data` Tier — Garage + PostgreSQL 19)
+
+## Why
+
+Application databases and object storage are currently fragmented or single-node (`postgres` inside `de-fsn1-sec`, Immich Postgres inside `co-axm1-media`, no distributed S3 backend for Thanos/logs/backups). To enable multi-site HA for stateless/DB-backed apps and unlock the zero-paywall observability stack (**Garage → Prometheus + Thanos + OTel + Perses**), the homelab needs a dedicated, isolated **`data`** tier across `co-axm1` and `de-fsn1`.
+
+## What Changes
+
+- **New dedicated `data` OVN network on both sites** (enterprise 3-tier segmentation, matching our `monitoring` pattern):
+  - `co-axm1`: `data` = **`10.0.3.0/24`** (empty slot between `dns` `10.0.2.0/24` and `torrent` `10.0.4.0/24`).
+  - `de-fsn1`: `data` = **`10.0.250.0/24`** (right before `management` `10.0.251.0/24`; avoids retired `10.0.252.0/24`, `wg-ovn` `10.250.0.0/24`, and `wg-rescue` `10.255.0.0/24`).
+  - Cross-site peering via standard `ovn-ic: data`, plus local peerings to `trusted`, `management`, and `monitoring` (and `dns` on `co-axm1`).
+  - Prepared for strict default-deny OVN ACLs (app ports from authorized subnets only; replication strictly intra-`data`; SSH `22` only from `management`).
+- **Two dedicated datastore system containers (canonical naming schema):**
+  - **`co-axm1-db-01`** (`10.0.3.10`, `2 CPUs / 50% / 4 GiB`, dedicated data volumes).
+  - **`de-fsn1-db-01`** (`10.0.250.10`, `1–2 CPUs / 50% / 1 GiB` — offset by migrating Postgres out of `de-fsn1-sec` so `de-fsn1-sec` drops from `1536 MiB` → `1024 MiB`, preserving the `7.00 GiB` budget on `7.6 GiB` host).
+- **100% FOSS, zero-paywall, Podman Quadlet datastore stack (no Kubernetes, no CockroachDB BSL):**
+  - **Garage (AGPL-3.0):** Distributed S3-compatible object storage across both sites (`rf=2` in Phase 1; `rf=3` with optional 3rd witness in Phase 2).
+  - **PostgreSQL 19 (PostgreSQL License):** Primary on `de-fsn1-db-01` (lowest latency for Keycloak/Vaultwarden/Trilium) + async streaming replica on `co-axm1-db-01` + **pgBackRest (MIT)** continuous WAL archiving & backups to Garage S3.
+  - **Future Phase 2 (true auto-failover):** Add a tiny 3rd-zone witness VPS (`etcd` + Garage metadata node) to enable **Patroni + etcd (MIT/Apache-2.0)** automatic zero-split-brain failover and `rf=3` Garage writes.
+- **No app migrations in Phase 1:** Stand up the `data` tier alongside existing databases first (parallel, zero-reinstall migration rule), verify replication/backups, then migrate apps one at a time in follow-up changes (Keycloak first, then Vaultwarden/others).
+
+## Capabilities
+
+### New Capabilities
+- `ha-distributed-datastore`: Dedicated `data` OVN tier (`co-axm1-db-01`, `de-fsn1-db-01`) running Garage S3 and PostgreSQL 19 + pgBackRest as Podman Quadlets with explicit 2-site quorum guarantees and a clear path to 3-site automatic failover.
+
+## Impact
+
+- **Networks added:** `data` on `co-axm1` (`10.0.3.0/24`) and `de-fsn1` (`10.0.250.0/24`), plus `ovn-uplink` route entries, local peerings, and `ovn-ic: data`.
+- **Containers added:** `co-axm1-db-01` (`10.0.3.10`) and `de-fsn1-db-01` (`10.0.250.10`).
+- **Existing workloads untouched in Phase 1:** `de-fsn1-sec` Postgres and `co-axm1-media` Immich stay running until follow-up per-app migration changes.
+- **Host capacity:** `co-axm1` still has `32 GiB` free headroom after adding `co-axm1-db-01` (`4 GiB`). `de-fsn1` needs careful RAM budgeting (`7.00 GiB` → `7.50 GiB` temporarily during migration, then back to **`7.00 GiB`** once Keycloak's Postgres moves off `de-fsn1-sec`).
