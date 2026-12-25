@@ -39,6 +39,7 @@ flowchart LR
     co_trusted["trusted (10.0.0.0/24)"]
     co_mgmt["management (10.0.1.0/24)"]
     co_dns["dns (10.0.2.0/24)"]
+    co_data["data (10.0.3.0/24)"]
     co_torrent["torrent (10.0.4.0/24)"]
     co_rp["dmz (10.0.5.0/24)"]
     co_mon["monitoring (10.0.7.0/24)"]
@@ -50,6 +51,7 @@ flowchart LR
     de_up["ovn-uplink (10.241.0.1/24)"]
     de_wg["wg-ovn (10.250.0.1/24 · hub + IC DBs)"]
     de_rescue["wg-rescue (10.255.0.1/24 · hub)"]
+    de_data["data (10.0.250.0/24)"]
     de_mgmt["management (10.0.251.0/24)"]
     de_dmz["dmz (10.0.253.0/24)"]
     de_trusted["trusted (10.0.254.0/24)"]
@@ -65,6 +67,7 @@ flowchart LR
 
   co_trusted <-->|"ovn-ic: trusted"| de_trusted
   co_mgmt <-->|"ovn-ic: management"| de_mgmt
+  co_data <-->|"ovn-ic: data"| de_data
   co_rp <-->|"ovn-ic: dmz"| de_dmz
   co_mon <-->|"ovn-ic: monitoring"| de_mon
   co_smoke <-->|"ovn-ic: ovn-smoke"| de_smoke
@@ -240,12 +243,14 @@ flowchart LR
 | `co-axm1` | `trusted` | OVN | `10.0.0.1/24` | `1360` | Peered with `de-fsn1` `trusted` via `ovn-ic` |
 | `co-axm1` | `management` | OVN | `10.0.1.1/24` | `1360` | Peered with `de-fsn1` `management` via `ovn-ic` |
 | `co-axm1` | `dns` | OVN | `10.0.2.1/24` | `1360` | Peered with `de-fsn1` `management` via `dns-mgmt` |
+| `co-axm1` | `data` | OVN | `10.0.3.1/24` | `1360` | Restricted datastore tier; peered with `de-fsn1` `data` via `ovn-ic` |
 | `co-axm1` | `torrent` | OVN | `10.0.4.1/24` | `1360` | Peered with `de-fsn1` `management` via `torrent-mgmt` |
 | `co-axm1` | `dmz` | OVN | `10.0.5.1/24` | `1360` | Peered with `de-fsn1` `dmz` via `ovn-ic` |
 | `co-axm1` | `monitoring` | OVN | `10.0.7.1/24` | `1360` | Peered with `de-fsn1` `management` via `monitoring-mgmt` |
 | `co-axm1` | `untrusted` | OVN | `10.0.8.1/24` | `1360` | Peered with `de-fsn1` `management` via `untrusted-mgmt` |
 | `co-axm1` | `ovn-smoke` | OVN | `10.242.1.1/24` | `1360` | Temporary cross-site smoke test network |
 | `de-fsn1` | `ovn-uplink` | Bridge | `10.241.0.1/24` | `1500` | OVN external range `10.241.0.10-10.241.0.250` |
+| `de-fsn1` | `data` | OVN | `10.0.250.1/24` | `1360` | Restricted datastore tier; peered with `co-axm1` `data` via `ovn-ic` |
 | `de-fsn1` | `management` | OVN | `10.0.251.1/24` | `1360` | Peered with `co-axm1` `management` + remote `*-mgmt` |
 | `de-fsn1` | `dmz` | OVN | `10.0.253.1/24` | `1360` | Peered with `co-axm1` `dmz` via `ovn-ic` |
 | `de-fsn1` | `trusted` | OVN | `10.0.254.1/24` | `1360` | Peered with `co-axm1` `trusted` via `ovn-ic` |
@@ -264,9 +269,11 @@ flowchart LR
 | `co-axm1` | `co-axm1-dns-home` | `dns` | `10.0.2.2` | Blocky DNS (LAN → `192.168.8.10`) |
 | `co-axm1` | `co-axm1-dns-vpn` | `dns` | `10.0.2.4` | Blocky DNS (VPN → `192.168.8.10`) |
 | `co-axm1` | `co-axm1-dns-lab` | `dns` | `10.0.2.5` | Blocky DNS (OVN → `10.0.5.10`) |
+| `co-axm1` | `co-axm1-db-01` | `data` | `10.0.3.10` | Garage S3 (`rf=2`), PostgreSQL 19 async replica *(Phase 1)* |
 | `co-axm1` | `torrent` *(not in `hosts.yaml`)* | `torrent` | `10.0.4.10` | qBittorrent (`ansible/playbooks/torrent.yml`) |
 | `co-axm1` | `co-axm1-proxy` | `dmz` | `10.0.5.10` | Caddy (`home-server`), Promtail |
 | `co-axm1` | `co-axm1-mon` | `monitoring` | `10.0.7.10` | Gatus, Prometheus, Loki, Grafana |
+| `de-fsn1` | `de-fsn1-db-01` | `data` | `10.0.250.10` | Garage S3 (`rf=2`), PostgreSQL 19 primary *(Phase 1)* |
 | `de-fsn1` | `de-fsn1-remote` | `management` | `10.0.251.10` | Termix |
 | `de-fsn1` | `de-fsn1-mon` | `monitoring` | `10.0.255.10` | Gatus |
 | `de-fsn1` | `de-fsn1-proxy` | `dmz` | `10.0.253.10` | Caddy (`vps`), Promtail |

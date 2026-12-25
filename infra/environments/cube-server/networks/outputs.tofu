@@ -34,6 +34,11 @@ output "monitoring" {
   description = "Network for monitoring services"
 }
 
+output "data" {
+  value       = incus_network.data
+  description = "Restricted network for distributed datastore workloads"
+}
+
 output "ovn_uplink" {
   value       = incus_network.ovn_uplink
   description = "Dedicated parallel uplink bridge for OVN logical routers"

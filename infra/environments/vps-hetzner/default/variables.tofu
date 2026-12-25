@@ -58,3 +58,12 @@ variable "monitoring_net" {
   })
   description = "Monitoring network object"
 }
+
+variable "data_net" {
+  type = object({
+    name   = string
+    type   = string
+    config = map(string)
+  })
+  description = "Data tier network object"
+}

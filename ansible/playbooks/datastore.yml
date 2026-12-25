@@ -1,0 +1,130 @@
+---
+- name: Deploy distributed datastore tier (Garage S3 + PostgreSQL 19)
+  hosts: data_servers
+  gather_facts: true
+  tasks:
+    - name: Validate required Garage and PostgreSQL Vault secrets
+      no_log: true
+      ansible.builtin.assert:
+        that:
+          - vault_garage_rpc_secret is defined
+          - vault_garage_rpc_secret | length == 64
+          - vault_garage_admin_token is defined
+          - vault_garage_admin_token | length > 0
+          - vault_garage_metrics_token is defined
+          - vault_garage_metrics_token | length > 0
+          - vault_postgres_superuser_password is defined
+          - vault_postgres_superuser_password | length > 0
+          - vault_postgres_replication_password is defined
+          - vault_postgres_replication_password | length > 0
+        fail_msg: >-
+          Missing or invalid datastore Vault secrets on {{ inventory_hostname }}.
+          Define vault_garage_rpc_secret (64-hex string), vault_garage_admin_token,
+          vault_garage_metrics_token, vault_postgres_superuser_password, and
+          vault_postgres_replication_password in
+          ansible/inventory/production/group_vars/data_servers/vault.yml (encrypted).
+
+    - name: Ensure Garage directories exist with strict ownership
+      become: true
+      ansible.builtin.file:
+        path: '{{ item.path }}'
+        state: directory
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '{{ item.mode }}'
+      loop:
+        - { path: '{{ garage_config_dir }}', mode: '0700' }
+        - { path: '{{ garage_meta_dir }}', mode: '0700' }
+        - { path: '{{ garage_data_dir }}', mode: '0700' }
+
+    - name: Render Garage configuration file
+      become: true
+      no_log: true
+      ansible.builtin.template:
+        src: templates/garage/garage.toml.j2
+        dest: '{{ garage_config_dir }}/garage.toml'
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0600'
+
+    - name: Deploy Garage S3 Quadlet service
+      ansible.builtin.import_role:
+        name: dpkg_i_foo_deb.homelab.quadlet_service
+      vars:
+        quadlet_service_definition:
+          name: garage
+          image: '{{ garage_image }}'
+          user: '{{ container_user }}'
+          ports:
+            - '{{ garage_s3_port }}:{{ garage_s3_port }}'
+            - '{{ garage_rpc_port }}:{{ garage_rpc_port }}'
+            - '{{ garage_admin_port }}:{{ garage_admin_port }}'
+          dir_mounts:
+            - src: '{{ garage_config_dir }}/garage.toml'
+              dest: '/etc/garage.toml:ro,Z'
+            - src: '{{ garage_meta_dir }}'
+              dest: '/meta:Z'
+            - src: '{{ garage_data_dir }}'
+              dest: '/data:Z'
+
+    - name: Ensure PostgreSQL data directory exists with strict ownership
+      become: true
+      ansible.builtin.file:
+        path: '{{ postgres_data_dir }}'
+        state: directory
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0700'
+
+    - name: Deploy PostgreSQL 19 primary Quadlet service
+      ansible.builtin.import_role:
+        name: dpkg_i_foo_deb.homelab.quadlet_service
+      vars:
+        quadlet_service_definition:
+          name: postgres
+          image: '{{ postgres_image }}'
+          user: '{{ container_user }}'
+          ports:
+            - '{{ postgres_port }}:{{ postgres_port }}'
+          dir_mounts:
+            - src: '{{ postgres_data_dir }}'
+              dest: '/var/lib/postgresql:Z'
+          env:
+            POSTGRES_USER: 'postgres'
+            POSTGRES_PASSWORD: '{{ vault_postgres_superuser_password }}'
+      when: inventory_hostname == postgres_primary_host
+
+    - name: Verify Garage admin health endpoint responds locally
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/health'
+        method: GET
+        status_code: [200, 503]
+        timeout: 10
+      register: datastore_garage_health
+      tags:
+        - verify
+      when: not ansible_check_mode
+
+    - name: Assert Garage RPC and S3 ports are listening locally
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: '{{ item }}'
+        timeout: 15
+      loop:
+        - '{{ garage_s3_port }}'
+        - '{{ garage_rpc_port }}'
+        - '{{ garage_admin_port }}'
+      tags:
+        - verify
+      when: not ansible_check_mode
+
+    - name: Assert PostgreSQL port is listening on primary
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: '{{ postgres_port }}'
+        timeout: 15
+      tags:
+        - verify
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host

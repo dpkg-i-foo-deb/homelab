@@ -1,0 +1,17 @@
+---
+garage_image: '{{ registry_host }}.{{ internet_host }}/dockerhub/dxflrs/garage:v1.0.1'
+garage_replication_factor: 2
+garage_s3_region: 'homelab'
+garage_s3_port: 3900
+garage_rpc_port: 3901
+garage_admin_port: 3903
+garage_data_dir: '/var/garage/data'
+garage_meta_dir: '/var/garage/meta'
+garage_config_dir: '/var/garage/config'
+
+postgres_image: '{{ registry_host }}.{{ internet_host }}/dockerhub/library/postgres:19'
+postgres_port: 5432
+postgres_data_dir: '/var/postgres/data'
+postgres_primary_host: 'de-fsn1-db-01'
+postgres_replica_host: 'co-axm1-db-01'
+postgres_replication_user: 'replicator'

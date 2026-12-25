@@ -120,6 +120,15 @@ monitoring_servers:
       ansible_host: 10.0.255.10
       container_user: bmc
 
+data_servers:
+  hosts:
+    co-axm1-db-01:
+      ansible_host: 10.0.3.10
+      container_user: bmc
+    de-fsn1-db-01:
+      ansible_host: 10.0.250.10
+      container_user: bmc
+
 site_co_axm1:
   hosts:
     co-axm1-hv-01:
@@ -133,6 +142,7 @@ site_co_axm1:
     co-axm1-media:
     co-axm1-proxy:
     co-axm1-mon:
+    co-axm1-db-01:
 
 site_de_fsn1:
   hosts:
@@ -145,6 +155,7 @@ site_de_fsn1:
     de-fsn1-proxy:
     de-fsn1-km:
     de-fsn1-mon:
+    de-fsn1-db-01:
 
 onprem:
   children:

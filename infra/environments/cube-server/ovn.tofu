@@ -474,3 +474,83 @@ resource "incus_network_peer" "monitoring_remote" {
   target_integration = incus_network_integration.ovn_ic.name
   description        = "Remote OVN-IC peering for monitoring across co-axm1 and de-fsn1"
 }
+
+resource "incus_network_peer" "data_to_trusted" {
+  name           = "trusted-peer"
+  network        = module.networks.data.name
+  type           = "local"
+  target_network = module.networks.trusted.name
+  target_project = "default"
+  description    = "Local peering from data to trusted"
+}
+
+resource "incus_network_peer" "trusted_to_data" {
+  name           = "data-peer"
+  network        = module.networks.trusted.name
+  type           = "local"
+  target_network = module.networks.data.name
+  target_project = "default"
+  description    = "Local peering from trusted to data"
+}
+
+resource "incus_network_peer" "data_to_management" {
+  name           = "management-peer"
+  network        = module.networks.data.name
+  type           = "local"
+  target_network = module.networks.management.name
+  target_project = "default"
+  description    = "Local peering from data to management"
+}
+
+resource "incus_network_peer" "management_to_data" {
+  name           = "data-peer"
+  network        = module.networks.management.name
+  type           = "local"
+  target_network = module.networks.data.name
+  target_project = "default"
+  description    = "Local peering from management to data"
+}
+
+resource "incus_network_peer" "data_to_monitoring" {
+  name           = "monitoring-peer"
+  network        = module.networks.data.name
+  type           = "local"
+  target_network = module.networks.monitoring.name
+  target_project = "default"
+  description    = "Local peering from data to monitoring"
+}
+
+resource "incus_network_peer" "monitoring_to_data" {
+  name           = "data-peer"
+  network        = module.networks.monitoring.name
+  type           = "local"
+  target_network = module.networks.data.name
+  target_project = "default"
+  description    = "Local peering from monitoring to data"
+}
+
+resource "incus_network_peer" "data_to_dns" {
+  name           = "dns-peer"
+  network        = module.networks.data.name
+  type           = "local"
+  target_network = module.networks.dns.name
+  target_project = "default"
+  description    = "Local peering from data to dns (10.0.2.5)"
+}
+
+resource "incus_network_peer" "dns_to_data" {
+  name           = "data-peer"
+  network        = module.networks.dns.name
+  type           = "local"
+  target_network = module.networks.data.name
+  target_project = "default"
+  description    = "Local peering from dns to data"
+}
+
+resource "incus_network_peer" "data_remote" {
+  name               = "ovn-ic-peer"
+  network            = module.networks.data.name
+  type               = "remote"
+  target_integration = incus_network_integration.ovn_ic.name
+  description        = "Remote OVN-IC peering for data across co-axm1 and de-fsn1"
+}

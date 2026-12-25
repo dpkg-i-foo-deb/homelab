@@ -13,6 +13,7 @@ module "system-containers" {
   management_net    = module.networks.management
   torrent_net       = module.networks.torrent
   monitoring_net    = module.networks.monitoring
+  data_net          = module.networks.data
 
   virt_main_pool = module.storage-pools.virt_main
 
