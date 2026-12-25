@@ -33,8 +33,8 @@ resource "incus_instance" "de_fsn1_mon" {
     name = "eth0"
     type = "nic"
     properties = {
-      network                   = var.management_net.name
-      "ipv4.address"            = "10.0.251.11"
+      network                   = var.monitoring_net.name
+      "ipv4.address"            = "10.0.255.10"
       "security.ipv4_filtering" = true
       "security.ipv6_filtering" = true
       "security.mac_filtering"  = true

@@ -10,6 +10,7 @@ module "system_containers" {
   trusted_net    = var.trusted_net
   dmz_net        = var.dmz_net
   management_net = var.management_net
+  monitoring_net = var.monitoring_net
 
 
   ansible_password   = var.ansible_password

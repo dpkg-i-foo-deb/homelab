@@ -48,6 +48,7 @@ flowchart LR
     de_mgmt["management (10.0.251.0/24)"]
     de_dmz["dmz (10.0.253.0/24)"]
     de_trusted["trusted (10.0.254.0/24)"]
+    de_mon["monitoring (10.0.255.0/24)"]
     de_smoke["ovn-smoke (10.242.2.0/24 · test)"]
   end
 
@@ -56,6 +57,7 @@ flowchart LR
   co_trusted <-->|"ovn-ic: trusted"| de_trusted
   co_mgmt <-->|"ovn-ic: management"| de_mgmt
   co_rp <-->|"ovn-ic: dmz"| de_dmz
+  co_mon <-->|"ovn-ic: monitoring"| de_mon
   co_smoke <-->|"ovn-ic: ovn-smoke"| de_smoke
 
   co_dns <-->|"ovn-ic-peer: dns-mgmt"| de_mgmt
@@ -173,7 +175,9 @@ flowchart TB
     direction LR
     subgraph DE_M["management (10.0.251.0/24)"]
       rem["de-fsn1-remote (10.0.251.10) · Termix"]
-      dm["de-fsn1-mon (10.0.251.11) · Gatus"]
+    end
+    subgraph DE_MON["monitoring (10.0.255.0/24)"]
+      dm["de-fsn1-mon (10.0.255.10) · Gatus"]
     end
     subgraph DE_P["dmz (10.0.253.0/24)"]
       dp["de-fsn1-proxy (10.0.253.10) · Caddy · Promtail"]
@@ -235,6 +239,7 @@ flowchart LR
 | `de-fsn1` | `management` | OVN | `10.0.251.1/24` | `1360` | Peered with `co-axm1` `management` + remote `*-mgmt` |
 | `de-fsn1` | `dmz` | OVN | `10.0.253.1/24` | `1360` | Peered with `co-axm1` `dmz` via `ovn-ic` |
 | `de-fsn1` | `trusted` | OVN | `10.0.254.1/24` | `1360` | Peered with `co-axm1` `trusted` via `ovn-ic` |
+| `de-fsn1` | `monitoring` | OVN | `10.0.255.1/24` | `1360` | Peered with `co-axm1` `monitoring` via `ovn-ic` |
 | `de-fsn1` | `ovn-smoke` | OVN | `10.242.2.1/24` | `1360` | Temporary cross-site smoke test network |
 
 ### Active Containers & Services
@@ -253,7 +258,7 @@ flowchart LR
 | `co-axm1` | `co-axm1-proxy` | `dmz` | `10.0.5.10` | Caddy (`home-server`), Promtail |
 | `co-axm1` | `co-axm1-mon` | `monitoring` | `10.0.7.10` | Gatus, Prometheus, Loki, Grafana |
 | `de-fsn1` | `de-fsn1-remote` | `management` | `10.0.251.10` | Termix |
-| `de-fsn1` | `de-fsn1-mon` | `management` | `10.0.251.11` | Gatus |
+| `de-fsn1` | `de-fsn1-mon` | `monitoring` | `10.0.255.10` | Gatus |
 | `de-fsn1` | `de-fsn1-proxy` | `dmz` | `10.0.253.10` | Caddy (`vps`), Promtail |
 | `de-fsn1` | `de-fsn1-dns-lab` *(Incus: `dns-hetzner`)* | `trusted` | `10.0.254.5` | Blocky DNS (OVN → `10.0.253.10`, enforced on `dmz`/`management`/`trusted`) |
 | `de-fsn1` | `de-fsn1-sec` | `trusted` | `10.0.254.10` | Vaultwarden, Keycloak, PostgreSQL |

@@ -467,3 +467,10 @@ resource "incus_network_peer" "untrusted_to_de_management_remote" {
   description        = "Remote OVN-IC peering between co-axm1 untrusted and de-fsn1 management (Termix)"
 }
 
+resource "incus_network_peer" "monitoring_remote" {
+  name               = "ovn-ic-peer"
+  network            = module.networks.monitoring.name
+  type               = "remote"
+  target_integration = incus_network_integration.ovn_ic.name
+  description        = "Remote OVN-IC peering for monitoring across co-axm1 and de-fsn1"
+}

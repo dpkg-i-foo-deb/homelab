@@ -112,7 +112,7 @@ monitoring_servers:
       ansible_host: 10.0.7.10
       container_user: bmc
     de-fsn1-mon:
-      ansible_host: 10.0.251.11
+      ansible_host: 10.0.255.10
       container_user: bmc
 
 site_co_axm1:

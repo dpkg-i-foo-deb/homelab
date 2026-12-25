@@ -26,9 +26,9 @@
 ## 3. Dedicated `de-fsn1` `monitoring` Network & Destroy/Rename `monitoring` Containers
 
 - [x] 3.1 Update `infra/environments/cube-server/system-containers/monitoring.tofu`: rename `monitoring` → `co-axm1-mon` (`10.0.7.10`, existing `monitoring` `10.0.7.0/24`) and volumes → `co-axm1-mon-{data,metrics,logs}`.
-- [ ] 3.2 Create dedicated `de-fsn1` `monitoring` OVN network (`10.0.255.0/24`) in `infra/environments/vps-hetzner/networks/monitoring.tofu`, add `10.0.255.0/24` to `ovn-uplink.tofu`, wire `monitoring_net` through module variables, add local peerings (`dmz`, `management`, `trusted`) + remote `ovn-ic` peering to `co-axm1` `monitoring` (keep `monitoring-mgmt` for Termix).
-- [ ] 3.3 Update `infra/environments/vps-hetzner/default/system-containers/monitoring.tofu` (`de-fsn1-mon` on `monitoring_net` at `10.0.255.10`, volume `de-fsn1-mon-data`) and `ansible/inventory/production/hosts.yaml` (`10.0.251.11` → `10.0.255.10`).
-- [ ] 3.4 Apply OpenTofu on `bastion` (stopping affected containers first for `tmpfs:` updates; verify `tofu plan` touches no unintended networks/peers).
+- [x] 3.2 Create dedicated `de-fsn1` `monitoring` OVN network (`10.0.255.0/24`) in `infra/environments/vps-hetzner/networks/monitoring.tofu`, add `10.0.255.0/24` to `ovn-uplink.tofu`, wire `monitoring_net` through module variables, add local peerings (`dmz`, `management`, `trusted`) + remote `ovn-ic` peering to `co-axm1` `monitoring` (keep `monitoring-mgmt` for Termix).
+- [x] 3.3 Update `infra/environments/vps-hetzner/default/system-containers/monitoring.tofu` (`de-fsn1-mon` on `monitoring_net` at `10.0.255.10`, volume `de-fsn1-mon-data`) and `ansible/inventory/production/hosts.yaml` (`10.0.251.11` → `10.0.255.10`).
+- [ ] 3.4 Apply OpenTofu on `bastion` (stopping affected containers first for `tmpfs:` updates; verify `tofu plan` touches no unintended networks/peers). *(Hetzner limits/`de-fsn1-mon` rename already applied; re-apply `vps-hetzner` to create `monitoring` network and move `de-fsn1-mon` to `10.0.255.10`, then apply `cube-server`.)*
 - [ ] 3.5 Run targeted Ansible playbooks from `bastion`:
   - `ansible-playbook ansible/playbooks/base.yml --limit co-axm1-mon,de-fsn1-mon --ask-vault-pass --ask-become-pass`
   - `ansible-playbook ansible/playbooks/monitoring.yml --ask-vault-pass --ask-become-pass` *(note: check stale targets / Gatus only if Prometheus/Loki are still deferred)*
@@ -36,5 +36,5 @@
 ## 4. Verification, Living Docs & Archive
 
 - [ ] 4.1 Verify on both hypervisors: `incus list` shows `co-axm1-mon` (`10.0.7.10`) / `de-fsn1-mon` (`10.0.255.10`), OS hostnames match, `machinectl shell bmc@` works from first boot, `free -m` inside containers matches limits, and `findmnt` confirms capped `tmpfs:` sizes.
-- [ ] 4.2 Update `README.md` Mermaid diagrams and reference tables with the new `de-fsn1` `monitoring` network (`10.0.255.0/24`), `co-axm1 ↔ de-fsn1` `ovn-ic: monitoring` peering, and `de-fsn1-mon` IP (`10.0.255.10`).
+- [x] 4.2 Update `README.md` Mermaid diagrams and reference tables with the new `de-fsn1` `monitoring` network (`10.0.255.0/24`), `co-axm1 ↔ de-fsn1` `ovn-ic: monitoring` peering, and `de-fsn1-mon` IP (`10.0.255.10`).
 - [ ] 4.3 Sync `openspec/specs/resource-limits-and-naming/spec.md`, mark ROADMAP task done, and archive `right-size-limits-and-rename-mon`.
