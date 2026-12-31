@@ -21,7 +21,9 @@ Auditing **all 21 system containers** showed that every `vps-hetzner` container 
   - Keeps `graphRoot` at its standard rootless path (`~/.local/share/containers/storage`) — **no `graphRoot` migration required**.
   - Keeps `/var/tmp` and `/tmp` `tmpfs:` small and predictable (saving RAM on `de-fsn1`) and avoids setting global `$TMPDIR` (so normal ephemeral tools stay on `tmpfs:`).
 - **Add read-only verification in `roles/podman/tasks/verify.yml`** asserting both the drop-in file and that `podman info` reports `ImageCopyTmpDir` inside `graphRoot` (not `/var/tmp` or `/tmp`).
-- **Verify `/home` volume headroom on small `de-fsn1` containers** (`vpn` `1GiB`, `de-fsn1-db-01` `2GiB`, `de-fsn1-mon` `2GiB`) and right-size any volume too tight for image staging.
+- **Right-size 6 tight `/home` volumes** so every container fits its images, named volumes, running containers, and ~2× largest image for `image_copy_tmp_dir = "storage"` staging:
+  - `de-fsn1` (`btrfs`, thin-provisioned): `vpn-data` `1GiB → 3GiB`, `dns-hetzner-data` `1GiB → 2GiB`, `de-fsn1-db-01-home` `2GiB → 4GiB`, `de-fsn1-mon-data` `2GiB → 4GiB`, `security_data` `5GiB → 8GiB`.
+  - `co-axm1` (thick `lvm`): `co-axm1-db-01-home` `4GiB → 8GiB`.
 - **Revert reactive `512MiB` `/var/tmp` bumps** on `de-fsn1-db-01` and `co-axm1-db-01` back to clean small `tmpfs:` caps (`32–64MiB` / `128MiB`) after `image_copy_tmp_dir = "storage"` is verified live.
 
 ## Capabilities

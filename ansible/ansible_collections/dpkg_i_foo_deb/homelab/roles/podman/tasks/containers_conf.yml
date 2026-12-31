@@ -1,0 +1,33 @@
+---
+- name: Resolve home directory for Podman containers.conf drop-in
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ podman_auth_user }}"
+  register: podman_containers_conf_passwd
+
+- name: Ensure Podman containers config directory exists
+  become: true
+  ansible.builtin.file:
+    path: "{{ podman_containers_conf_passwd.ansible_facts.getent_passwd[podman_auth_user][4] }}/.config/containers"
+    state: directory
+    owner: "{{ podman_auth_user }}"
+    group: "{{ podman_auth_user }}"
+    mode: "{{ podman_auth_dir_mode }}"
+
+- name: Ensure Podman containers.conf.d directory exists
+  become: true
+  ansible.builtin.file:
+    path: "{{ podman_containers_conf_passwd.ansible_facts.getent_passwd[podman_auth_user][4] }}/.config/containers/containers.conf.d"
+    state: directory
+    owner: "{{ podman_auth_user }}"
+    group: "{{ podman_auth_user }}"
+    mode: '0755'
+
+- name: Deploy Podman containers.conf drop-in for image pull staging
+  become: true
+  ansible.builtin.template:
+    src: 10-homelab.conf.j2
+    dest: "{{ podman_containers_conf_passwd.ansible_facts.getent_passwd[podman_auth_user][4] }}/.config/containers/containers.conf.d/10-homelab.conf"
+    owner: "{{ podman_auth_user }}"
+    group: "{{ podman_auth_user }}"
+    mode: '0644'

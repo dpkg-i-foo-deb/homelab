@@ -47,7 +47,10 @@ Source: **`containers.conf(5)`** (`containers/common/docs/containers.conf.5.md`)
    - Read `podman info --format '{{ "{{.Store.ImageCopyTmpDir}}" }}'` and `'{{ "{{.Store.GraphRoot}}" }}'` (read-only `command` justified: no native module inspects Podman store config).
    - Assert `ImageCopyTmpDir` starts with `GraphRoot` (and is neither `/var/tmp` nor `/tmp`).
 3. **Canary test on `de-fsn1-db-01`** (with `/var/tmp` still empty): run `base.yml --limit de-fsn1-db-01` (or `podman` role), then run `datastore.yml --limit de-fsn1-db-01` and confirm `postgres:19` pulls cleanly while `df -h /var/tmp` stays near **`0%`**.
-4. **Check `/home` free space** on small `de-fsn1` containers (`vpn` `1GiB`, `de-fsn1-mon` `2GiB`, `de-fsn1-db-01` `2GiB`, `dns-hetzner`) — bump `vpn-data` (`1GiB` → `3GiB`) if tight.
+4. **Right-size 6 tight `/home` volumes** on `virt-main` so every container can hold images + named volumes + running containers + ~2× largest image staging headroom:
+   - `de-fsn1` (`btrfs`, thin-provisioned): `vpn-data` `1GiB → 3GiB`, `dns-hetzner-data` `1GiB → 2GiB`, `de-fsn1-db-01-home` `2GiB → 4GiB`, `de-fsn1-mon-data` `2GiB → 4GiB`, `security_data` `5GiB → 8GiB`.
+   - `co-axm1` (thick `lvm`): `co-axm1-db-01-home` `4GiB → 8GiB`.
+   - *(Leave `dns_*`/`torrent` unset pool-default volumes on `co-axm1` as-is; confirm `df -h /home` live.)*
 5. Roll out `roles/podman` across the fleet (targeted playbooks, never full `site.yml`).
 6. Revert `de-fsn1-db-01` `/var/tmp` (`512MiB` → `32MiB`) and `co-axm1-db-01` `/var/tmp` (`512MiB` → `128MiB`) once verified.
 

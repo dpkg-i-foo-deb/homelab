@@ -6,14 +6,14 @@
 
 ## 1. Role Implementation (`roles/podman`)
 
-- [ ] 1.1 Create `roles/podman/templates/10-homelab.conf.j2` (`[engine]\nimage_copy_tmp_dir = "storage"`).
-- [ ] 1.2 Add task file `roles/podman/tasks/containers_conf.yml` (imported from `tasks/main.yml`) creating `~/.config/containers/containers.conf.d/10-homelab.conf` (owner `container_user`, mode `0644`, XDG-compliant).
-- [ ] 1.3 Add read-only assertions to `roles/podman/tasks/verify.yml`: drop-in exists and `podman info`'s `Store.ImageCopyTmpDir` starts with `Store.GraphRoot` (not `/var/tmp` or `/tmp`).
+- [x] 1.1 Create `roles/podman/templates/10-homelab.conf.j2` (`[engine]\nimage_copy_tmp_dir = "storage"`).
+- [x] 1.2 Add task file `roles/podman/tasks/containers_conf.yml` (imported from `tasks/main.yml`) creating `~/.config/containers/containers.conf.d/10-homelab.conf` (owner `container_user`, mode `0644`, XDG-compliant).
+- [x] 1.3 Add read-only assertions to `roles/podman/tasks/verify.yml`: drop-in exists and `podman info`'s `Store.ImageCopyTmpDir` starts with `Store.GraphRoot` (not `/var/tmp` or `/tmp`).
 
 ## 2. Canary & Fleet Rollout
 
 - [ ] 2.1 Canary on `de-fsn1-db-01`: run `base.yml --limit de-fsn1-db-01 --ask-vault-pass --ask-become-pass`, confirm `verify.yml` passes, then run `datastore.yml --limit de-fsn1-db-01` and verify `postgres:19` pulls with `/var/tmp` usage near `0%`.
-- [ ] 2.2 Check whether `vpn-data` (`1GiB`) needs bumping (e.g., to `3GiB`) for safe pull headroom.
+- [ ] 2.2 Resize the 6 tight `/home` volumes in OpenTofu (`vpn-data` `1→3GiB`, `dns-hetzner-data` `1→2GiB`, `de-fsn1-db-01-home` `2→4GiB`, `de-fsn1-mon-data` `2→4GiB`, `security_data` `5→8GiB`, `co-axm1-db-01-home` `4→8GiB`).
 - [ ] 2.3 Roll out `base.yml --tags verify` / targeted `base.yml` across remaining containers on `de-fsn1` and `co-axm1` (never full `site.yml`).
 - [ ] 2.4 Revert the reactive `512MiB` `/var/tmp` `tmpfs:` bumps on `de-fsn1-db-01` (`→ 32MiB`) and `co-axm1-db-01` (`→ 128MiB`) once verified.
 

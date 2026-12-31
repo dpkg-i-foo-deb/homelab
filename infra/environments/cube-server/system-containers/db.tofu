@@ -3,7 +3,7 @@ resource "incus_storage_volume" "co_axm1_db_01_home" {
   pool    = var.virt_main_pool
   project = "default"
   config = {
-    size = "4GiB"
+    size = "8GiB"
   }
 }
 

@@ -3,7 +3,7 @@ resource "incus_storage_volume" "de_fsn1_mon_data" {
   pool    = var.virt_main_pool
   project = "default"
   config = {
-    size = "2GiB"
+    size = "4GiB"
   }
 }
 
