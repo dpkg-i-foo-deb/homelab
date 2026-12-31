@@ -25,7 +25,7 @@
 ## 3. PostgreSQL 19 + pgBackRest Deployment (Podman Quadlet)
 
 - [x] 3.1 Define PostgreSQL 19 primary Quadlet on `de-fsn1-db-01` in `ansible/playbooks/datastore.yml` with Vaulted superuser password and port verification. *(Verified live after setting `/var/postgres/data` mode to `0755` for UID `999` traversal; TLS + per-app role/DB creation follows.)*
-- [ ] 3.2 Configure streaming async replica on `co-axm1-db-01` (`pg_basebackup` + replication slot + lag assertion).
+- [x] 3.2 Configure streaming async replica on `co-axm1-db-01` (`pg_basebackup` + replication slot + lag assertion). *(Verified live: `pg_is_in_recovery() = 't'` on `co-axm1-db-01` and `state = 'streaming'` on `de-fsn1-db-01`.)*
 - [ ] 3.3 Configure `pgBackRest` continuous WAL archiving + scheduled full/diff backups to Garage S3, and perform one **real restore drill** to prove backups work.
 
 ## 4. Living Docs, Verification & Archive
