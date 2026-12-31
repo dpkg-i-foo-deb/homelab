@@ -299,3 +299,226 @@
       when:
         - not ansible_check_mode
         - inventory_hostname == postgres_primary_host
+
+    # Last-resort command: no native Ansible module manages roles inside rootless Podman Postgres.
+    - name: Ensure PostgreSQL replication role and slot exist on primary
+      become: true
+      become_user: '{{ container_user }}'
+      no_log: true
+      ansible.builtin.command:
+        argv:
+          - podman
+          - exec
+          - postgres
+          - psql
+          - -v
+          - ON_ERROR_STOP=1
+          - -U
+          - postgres
+          - -c
+          - >-
+            DO $$
+            BEGIN
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{{ postgres_replication_user }}') THEN
+                CREATE ROLE {{ postgres_replication_user }} WITH REPLICATION LOGIN PASSWORD '{{ vault_postgres_replication_password }}';
+              ELSE
+                ALTER ROLE {{ postgres_replication_user }} WITH REPLICATION LOGIN PASSWORD '{{ vault_postgres_replication_password }}';
+              END IF;
+            END $$;
+            SELECT pg_create_physical_replication_slot('{{ postgres_replication_slot }}')
+            WHERE NOT EXISTS (
+              SELECT 1 FROM pg_replication_slots WHERE slot_name = '{{ postgres_replication_slot }}'
+            );
+      changed_when: false
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+
+    # Last-resort command: no native Ansible module queries container Postgres data_directory.
+    - name: Read PostgreSQL data_directory on primary
+      become: true
+      become_user: '{{ container_user }}'
+      ansible.builtin.command:
+        argv:
+          - podman
+          - exec
+          - postgres
+          - psql
+          - -tAc
+          - SHOW data_directory;
+      register: datastore_pg_primary_data_dir
+      changed_when: false
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+
+    - name: Allow streaming replication from replica in primary pg_hba.conf
+      become: true
+      ansible.builtin.lineinfile:
+        path: >-
+          {{
+            postgres_data_dir
+            ~ (datastore_pg_primary_data_dir.stdout | trim | regex_replace('^/var/lib/postgresql', ''))
+            ~ '/pg_hba.conf'
+          }}
+        line: "host replication {{ postgres_replication_user }} {{ hostvars[postgres_replica_host].ansible_host }}/32 scram-sha-256"
+        regexp: "^host\\s+replication\\s+{{ postgres_replication_user }}\\s+"
+        state: present
+      register: datastore_pg_hba_change
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+
+    # Last-resort command: reload PostgreSQL config inside container after pg_hba.conf update.
+    - name: Reload PostgreSQL configuration on primary
+      become: true
+      become_user: '{{ container_user }}'
+      ansible.builtin.command:
+        argv:
+          - podman
+          - exec
+          - postgres
+          - psql
+          - -U
+          - postgres
+          - -c
+          - SELECT pg_reload_conf();
+      changed_when: true
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+        - datastore_pg_hba_change.changed
+
+    - name: Check whether PostgreSQL replica PGDATA is already initialized
+      become: true
+      ansible.builtin.stat:
+        path: '{{ postgres_data_dir }}/19/docker/PG_VERSION'
+      register: datastore_pg_replica_initialized
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_replica_host
+
+    # Last-resort command: no native Ansible module runs pg_basebackup inside a rootless Podman container.
+    - name: Bootstrap PostgreSQL 19 async replica via pg_basebackup
+      become: true
+      become_user: '{{ container_user }}'
+      no_log: true
+      ansible.builtin.command:
+        argv:
+          - podman
+          - run
+          - --rm
+          - -v
+          - '{{ postgres_data_dir }}:/var/lib/postgresql:Z,U'
+          - --entrypoint
+          - sh
+          - '{{ postgres_image }}'
+          - -c
+          - >-
+            mkdir -p /var/lib/postgresql/19/docker &&
+            chown 999:999 /var/lib/postgresql/19/docker &&
+            chmod 0700 /var/lib/postgresql/19/docker &&
+            gosu postgres pg_basebackup
+            -d "host={{ hostvars[postgres_primary_host].ansible_host }} port={{ postgres_port }} user={{ postgres_replication_user }} password={{ vault_postgres_replication_password }}"
+            -D /var/lib/postgresql/19/docker
+            -Fp -Xs -R
+            -S {{ postgres_replication_slot }}
+      changed_when: true
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_replica_host
+        - not datastore_pg_replica_initialized.stat.exists
+
+    - name: Deploy PostgreSQL 19 replica Quadlet service
+      ansible.builtin.import_role:
+        name: dpkg_i_foo_deb.homelab.quadlet_service
+      vars:
+        quadlet_service_definition:
+          name: postgres
+          image: '{{ postgres_image }}'
+          user: '{{ container_user }}'
+          ports:
+            - '{{ postgres_port }}:{{ postgres_port }}'
+          dir_mounts:
+            - src: '{{ postgres_data_dir }}'
+              dest: '/var/lib/postgresql:Z,U'
+              mode: '0755'
+              recurse: false
+      when: inventory_hostname == postgres_replica_host
+
+    - name: Assert PostgreSQL port is listening on replica
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: '{{ postgres_port }}'
+        timeout: 20
+      tags:
+        - verify
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_replica_host
+
+    # Last-resort command: no native Ansible module checks pg_is_in_recovery inside Podman.
+    - name: Verify PostgreSQL replica is in hot-standby recovery mode
+      become: true
+      become_user: '{{ container_user }}'
+      ansible.builtin.command:
+        argv:
+          - podman
+          - exec
+          - postgres
+          - psql
+          - -U
+          - postgres
+          - -tAc
+          - SELECT pg_is_in_recovery();
+      register: datastore_pg_replica_recovery
+      changed_when: false
+      check_mode: false
+      tags:
+        - verify
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_replica_host
+
+    - name: Assert PostgreSQL replica reports recovery=t
+      ansible.builtin.assert:
+        that:
+          - (datastore_pg_replica_recovery.stdout | trim) == 't'
+        fail_msg: >-
+          Expected PostgreSQL replica {{ inventory_hostname }} to be in hot-standby
+          recovery mode (pg_is_in_recovery='{{ datastore_pg_replica_recovery.stdout | trim }}').
+      tags:
+        - verify
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_replica_host
+
+    # Last-resort command: no native Ansible module inspects pg_stat_replication inside Podman.
+    - name: Verify primary sees streaming replica in pg_stat_replication
+      become: true
+      become_user: '{{ container_user }}'
+      ansible.builtin.command:
+        argv:
+          - podman
+          - exec
+          - postgres
+          - psql
+          - -U
+          - postgres
+          - -tAc
+          - >-
+            SELECT state FROM pg_stat_replication
+            WHERE client_addr = '{{ hostvars[postgres_replica_host].ansible_host }}'
+            LIMIT 1;
+      register: datastore_pg_replication_state
+      changed_when: false
+      check_mode: false
+      retries: 6
+      delay: 5
+      until: (datastore_pg_replication_state.stdout | trim) == 'streaming'
+      tags:
+        - verify
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
