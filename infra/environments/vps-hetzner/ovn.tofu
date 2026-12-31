@@ -352,3 +352,21 @@ resource "incus_network_peer" "data_remote" {
   target_integration = incus_network_integration.ovn_ic.name
   description        = "Remote OVN-IC peering for data across de-fsn1 and co-axm1"
 }
+
+resource "incus_network_peer" "data_to_dmz" {
+  name           = "dmz-peer"
+  network        = module.networks.data.name
+  type           = "local"
+  target_network = module.networks.dmz.name
+  target_project = "default"
+  description    = "Local peering from data to dmz (registry.baremetalcloud.org via Caddy 10.0.253.10)"
+}
+
+resource "incus_network_peer" "dmz_to_data" {
+  name           = "data-peer"
+  network        = module.networks.dmz.name
+  type           = "local"
+  target_network = module.networks.data.name
+  target_project = "default"
+  description    = "Local peering from dmz to data"
+}

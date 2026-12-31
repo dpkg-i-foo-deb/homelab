@@ -25,7 +25,7 @@ Why this beats putting DBs on `trusted`:
 | `de-fsn1` | `data` | **`10.0.250.0/24`** *(free slot before `management` `.251`; distinct from `wg-ovn` `10.250.0.0/24`)* | `1360` | **`de-fsn1-db-01`** | **`10.0.250.10`** |
 
 - **Cross-site peering:** `ovn-ic: data` (`co-axm1` `data` ↔ `de-fsn1` `data`).
-- **Local peerings (both sites):** `data ↔ trusted`, `data ↔ management`, `data ↔ monitoring` (plus `data ↔ dns` on `co-axm1`).
+- **Local peerings (both sites):** `data ↔ trusted`, `data ↔ dmz` *(outbound `443` to `registry.baremetalcloud.org` via Caddy)*, `data ↔ management`, `data ↔ monitoring` (plus `data ↔ dns` on `co-axm1`).
 - **`ovn-uplink` routes:** Append `10.0.3.0/24` (`co-axm1`) and `10.0.250.0/24` (`de-fsn1`).
 - **Avoids** retired forbidden subnets `10.0.6.0/24` and `10.0.252.0/24`.
 
