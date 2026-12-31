@@ -754,6 +754,92 @@
         - pgbackrest-diff.timer
       when: inventory_hostname == postgres_primary_host
 
+    # Last-resort command: no native Ansible module inspects pgBackRest stanza/backup state.
+    - name: Inspect pgBackRest main stanza state on primary
+      become: true
+      ansible.builtin.command:
+        argv:
+          - pgbackrest
+          - --stanza=main
+          - info
+          - --output=json
+      register: datastore_pgbackrest_info_before
+      changed_when: false
+      check_mode: false
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+
+    # Last-resort command: no native Ansible module runs pgBackRest stanza-create.
+    - name: Create pgBackRest main stanza in Garage S3 when missing
+      become: true
+      environment:
+        PGHOST: '127.0.0.1'
+        PGPASSFILE: '/root/.pgpass'
+      ansible.builtin.command:
+        argv:
+          - pgbackrest
+          - --stanza=main
+          - stanza-create
+      changed_when: true
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+        - ((datastore_pgbackrest_info_before.stdout | from_json)[0].status.code | int) != 0
+
+    # Last-resort command: no native Ansible module runs an initial pgBackRest full backup.
+    - name: Run initial pgBackRest full backup to Garage S3 when none exist
+      become: true
+      environment:
+        PGHOST: '127.0.0.1'
+        PGPASSFILE: '/root/.pgpass'
+      ansible.builtin.command:
+        argv:
+          - pgbackrest
+          - --stanza=main
+          - --type=full
+          - backup
+      changed_when: true
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+        - ((datastore_pgbackrest_info_before.stdout | from_json)[0].backup | default([]) | length) == 0
+
+    # Last-resort command: no native Ansible module inspects pgBackRest stanza/backup state.
+    - name: Verify pgBackRest main stanza and backup exist in Garage S3
+      become: true
+      ansible.builtin.command:
+        argv:
+          - pgbackrest
+          - --stanza=main
+          - info
+          - --output=json
+      register: datastore_pgbackrest_info_after
+      changed_when: false
+      check_mode: false
+      tags:
+        - verify
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+
+    - name: Assert pgBackRest main stanza is healthy with at least one backup
+      vars:
+        stanza: '{{ (datastore_pgbackrest_info_after.stdout | from_json)[0] }}'
+      ansible.builtin.assert:
+        that:
+          - (stanza.status.code | int) == 0
+          - (stanza.backup | default([]) | length) >= 1
+        fail_msg: >-
+          Expected pgBackRest stanza 'main' on {{ inventory_hostname }} to be OK
+          with at least one backup (status={{ stanza.status | default({}) }},
+          backups={{ stanza.backup | default([]) | length }}).
+      tags:
+        - verify
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+
   post_tasks:
     - name: Verify cross-site Garage RPC connectivity from each data node
       ansible.builtin.wait_for:
