@@ -540,20 +540,46 @@
         - not ansible_check_mode
         - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
 
-    - name: Check whether pgbackrest Garage access key exists
+    - name: List existing Garage access keys via Admin API v1
       no_log: true
       run_once: true
       ansible.builtin.uri:
-        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/key?search=pgbackrest&showSecretKey=true'
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/key?list'
         method: GET
         headers:
           Authorization: 'Bearer {{ vault_garage_admin_token }}'
-        status_code: [200, 404]
+        status_code: 200
         timeout: 10
-      register: datastore_pgbackrest_key_lookup
+      register: datastore_pgbackrest_key_list
       when:
         - not ansible_check_mode
         - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Determine existing pgbackrest Garage key ID if present
+      run_once: true
+      vars:
+        matching_keys: "{{ (datastore_pgbackrest_key_list.json | default([])) | selectattr('name', 'equalto', 'pgbackrest') | list }}"
+      ansible.builtin.set_fact:
+        datastore_pgbackrest_existing_key_id: "{{ matching_keys[0].id if (matching_keys | length > 0) else '' }}"
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Fetch existing pgbackrest Garage access key secret via Admin API v1
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/key?id={{ datastore_pgbackrest_existing_key_id }}&showSecretKey=true'
+        method: GET
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        status_code: 200
+        timeout: 10
+      register: datastore_pgbackrest_key_existing
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+        - datastore_pgbackrest_existing_key_id | length > 0
 
     - name: Create pgbackrest Garage access key via Admin API v1
       no_log: true
@@ -572,7 +598,7 @@
       when:
         - not ansible_check_mode
         - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
-        - datastore_pgbackrest_key_lookup.status == 404
+        - datastore_pgbackrest_existing_key_id | length == 0
 
     - name: Store resolved pgbackrest Garage S3 credentials
       no_log: true
@@ -581,14 +607,14 @@
         datastore_pgbackrest_key_id: >-
           {{
             datastore_pgbackrest_key_created.json.accessKeyId
-            if (datastore_pgbackrest_key_lookup.status == 404)
-            else datastore_pgbackrest_key_lookup.json.accessKeyId
+            if (datastore_pgbackrest_existing_key_id | length == 0)
+            else datastore_pgbackrest_key_existing.json.accessKeyId
           }}
         datastore_pgbackrest_key_secret: >-
           {{
             datastore_pgbackrest_key_created.json.secretAccessKey
-            if (datastore_pgbackrest_key_lookup.status == 404)
-            else datastore_pgbackrest_key_lookup.json.secretAccessKey
+            if (datastore_pgbackrest_existing_key_id | length == 0)
+            else datastore_pgbackrest_key_existing.json.secretAccessKey
           }}
       when:
         - not ansible_check_mode
