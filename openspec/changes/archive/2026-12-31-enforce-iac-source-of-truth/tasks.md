@@ -9,4 +9,4 @@
 ## 2. Validation & Archive
 
 - [x] 2.1 Validate `openspec/config.yaml` formatting with `python3 scripts/check_yaml_format.py openspec/config.yaml`.
-- [ ] 2.2 Sync `openspec/specs/iac-source-of-truth/spec.md` and archive `enforce-iac-source-of-truth`.
+- [x] 2.2 Sync `openspec/specs/iac-source-of-truth/spec.md` and archive `enforce-iac-source-of-truth`.
