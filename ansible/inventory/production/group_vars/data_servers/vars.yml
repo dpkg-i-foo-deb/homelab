@@ -19,3 +19,5 @@ postgres_primary_host: 'de-fsn1-db-01'
 postgres_replica_host: 'co-axm1-db-01'
 postgres_replication_user: 'replicator'
 postgres_replication_slot: 'co_axm1_replica_slot'
+# Sized for de-fsn1-db-01 (1 vCPU / 50% allowance / 1 GiB RAM); raise if upgraded.
+pgbackrest_process_max: 2

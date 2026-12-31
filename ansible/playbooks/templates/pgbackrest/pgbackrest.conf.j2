@@ -12,6 +12,14 @@ repo1-s3-key-secret={{ datastore_pgbackrest_key_secret }}
 repo1-path=/pgbackrest
 repo1-retention-full=2
 repo1-retention-diff=7
+# WAN optimization for geo-distributed Garage S3 (rf=2 across DE <-> CO wg-ovn):
+# bundle tiny 8KB PG files into fewer S3 objects and compress with zstd.
+process-max={{ pgbackrest_process_max | default(2) }}
+compress-type=zst
+repo1-bundle=y
+repo1-bundle-size=20MiB
+repo1-bundle-limit=10MiB
+repo1-block=y
 log-path=/var/log/pgbackrest
 log-level-console=info
 log-level-file=detail

@@ -28,7 +28,8 @@
 
 - [x] 3.1 Define PostgreSQL 19 primary Quadlet on `de-fsn1-db-01` in `ansible/playbooks/datastore.yml` with Vaulted superuser password and port verification. *(Verified live after setting `/var/postgres/data` mode to `0755` for UID `999` traversal; TLS + per-app role/DB creation follows.)*
 - [x] 3.2 Configure streaming async replica on `co-axm1-db-01` (`pg_basebackup` + replication slot + lag assertion). *(Verified live: `pg_is_in_recovery() = 't'` on `co-axm1-db-01` and `state = 'streaming'` on `de-fsn1-db-01`.)*
-- [ ] 3.3 Configure `pgBackRest` continuous WAL archiving + scheduled full/diff backups to Garage S3, and perform one **real restore drill** to prove backups work. *(Garage key, bucket allow, `pgbackrest.conf`, `/root/.pgpass`, and full/diff timers deployed and passing; `stanza-create` + first backup + restore drill and optional continuous WAL archiving remain.)*
+- [ ] 3.3 Configure `pgBackRest` continuous WAL archiving + scheduled full/diff backups to Garage S3, and perform one **real restore drill** to prove backups work. *(Garage key, bucket allow, `pgbackrest.conf`, `/root/.pgpass`, and full/diff timers deployed and passing; `stanza-create` + initial full backup running over verified HTTPS `:443`.)*
+- [x] 3.3b Tune `pgBackRest` for geo-distributed `rf=2` Garage S3 (`repo1-bundle=y`, `20MiB`/`10MiB`, `repo1-block=y`, `compress-type=zst`, `pgbackrest_process_max: 2` sized for `de-fsn1-db-01`'s `1 vCPU / 1 GiB`).
 
 ## 4. Living Docs, Verification & Archive
 

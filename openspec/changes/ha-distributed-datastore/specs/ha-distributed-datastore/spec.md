@@ -45,3 +45,7 @@ Garage S3 (port `3900` only — never RPC `3901` or Admin `3903`) SHALL be expos
 #### Scenario: pgBackRest backs up to Garage S3 over verified HTTPS
 - **WHEN** `datastore.yml` runs `pgbackrest --stanza=main stanza-create` and full backup on `de-fsn1-db-01`
 - **THEN** traffic flows to `https://s3.baremetalcloud.org:443` through Caddy (SigV4 authenticated, Coraza allowing binary PUT/GET/DELETE), TLS verification succeeds, and at least one backup is recorded in `pgbackrest info`
+
+#### Scenario: pgBackRest bundles and compresses backups for WAN latency
+- **WHEN** `pgbackrest.conf` is rendered on `de-fsn1-db-01`
+- **THEN** `repo1-bundle=y` (`20MiB`/`10MiB`), `repo1-block=y`, `compress-type=zst`, and `process-max=2` are enabled so tiny 8 KB Postgres files are bundled into fewer S3 objects and uploaded concurrently without exceeding `de-fsn1-db-01`'s `1 vCPU / 1 GiB` envelope
