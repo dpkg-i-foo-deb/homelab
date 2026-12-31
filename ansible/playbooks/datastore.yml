@@ -82,6 +82,25 @@
         group: '{{ container_user }}'
         mode: '0755'
 
+    - name: Stat PG_VERSION to determine rootless postgres subuid/subgid
+      become: true
+      ansible.builtin.stat:
+        path: '{{ postgres_data_dir }}/19/docker/PG_VERSION'
+      register: datastore_pg_version_stat
+      when: inventory_hostname == postgres_primary_host
+
+    - name: Ensure PostgreSQL 19 PGDATA directory ownership matches PG_VERSION
+      become: true
+      ansible.builtin.file:
+        path: '{{ postgres_data_dir }}/19/docker'
+        state: directory
+        owner: '{{ datastore_pg_version_stat.stat.uid }}'
+        group: '{{ datastore_pg_version_stat.stat.gid }}'
+        mode: '0700'
+      when:
+        - inventory_hostname == postgres_primary_host
+        - datastore_pg_version_stat.stat.exists
+
     - name: Deploy PostgreSQL 19 primary Quadlet service
       ansible.builtin.import_role:
         name: dpkg_i_foo_deb.homelab.quadlet_service
@@ -101,25 +120,6 @@
             POSTGRES_USER: 'postgres'
             POSTGRES_PASSWORD: '{{ vault_postgres_superuser_password }}'
       when: inventory_hostname == postgres_primary_host
-
-    - name: Stat PG_VERSION to determine rootless postgres subuid/subgid
-      become: true
-      ansible.builtin.stat:
-        path: '{{ postgres_data_dir }}/19/docker/PG_VERSION'
-      register: datastore_pg_version_stat
-      when: inventory_hostname == postgres_primary_host
-
-    - name: Ensure PostgreSQL 19 PGDATA directory ownership matches PG_VERSION
-      become: true
-      ansible.builtin.file:
-        path: '{{ postgres_data_dir }}/19/docker'
-        state: directory
-        owner: '{{ datastore_pg_version_stat.stat.uid }}'
-        group: '{{ datastore_pg_version_stat.stat.gid }}'
-        mode: '0700'
-      when:
-        - inventory_hostname == postgres_primary_host
-        - datastore_pg_version_stat.stat.exists
 
     - name: Read local Garage node status via Admin API v1
       no_log: true
