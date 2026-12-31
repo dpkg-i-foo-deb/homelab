@@ -147,3 +147,29 @@
     fail_msg: >-
       journalctl --user failed for {{ container_user }} on {{ inventory_hostname }}:
       {{ base_verify_journalctl_user.stderr | default('') | trim }}.
+
+# Last-resort command: no native Ansible module inspects per-link systemd-resolved DNS servers.
+- name: Read active DNS servers on eth0 for non-DNS containers
+  ansible.builtin.command:
+    argv:
+      - resolvectl
+      - dns
+      - eth0
+  register: base_verify_eth0_dns
+  changed_when: false
+  check_mode: false
+  when: "'dns_servers' not in group_names"
+
+- name: Verify non-DNS container eth0 is not overridden to public DNS
+  ansible.builtin.assert:
+    that:
+      - "'1.1.1.1' not in (base_verify_eth0_dns.stdout | default(''))"
+      - "'8.8.8.8' not in (base_verify_eth0_dns.stdout | default(''))"
+      - "'1.0.0.1' not in (base_verify_eth0_dns.stdout | default(''))"
+      - "'8.8.4.4' not in (base_verify_eth0_dns.stdout | default(''))"
+    fail_msg: >-
+      Non-DNS container {{ inventory_hostname }} has public DNS configured on eth0
+      ({{ base_verify_eth0_dns.stdout | default('') | trim }}). Run
+      'resolvectl revert eth0 && systemctl restart systemd-networkd systemd-resolved'
+      to restore the OVN DHCP Blocky resolver.
+  when: "'dns_servers' not in group_names"
