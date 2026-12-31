@@ -344,6 +344,8 @@
           - exec
           - postgres
           - psql
+          - -U
+          - postgres
           - -tAc
           - SHOW data_directory;
       register: datastore_pg_primary_data_dir
