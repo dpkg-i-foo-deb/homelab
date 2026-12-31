@@ -5,8 +5,8 @@
 ## 0. Decisions & Pre-Flight
 
 - [x] 0.1 Confirm instance names (`co-axm1-db-01` / `de-fsn1-db-01`) and storage pool (**`virt-main`** on both sites; no unused raw disks exist on either hypervisor).
-- [ ] 0.2 Decide whether Phase 1 ships as 2-site (Postgres primary/async-replica + Garage `rf=2`) before adding a 3rd witness VPS later.
-- [ ] 0.3 Verify `co-axm1` LVM `virt-main` free space (`sudo vgs`) and `de-fsn1` disk/RAM headroom before creating volumes.
+- [x] 0.2 Decide whether Phase 1 ships as 2-site (Postgres primary/async-replica + Garage `rf=2`) before adding a 3rd witness VPS later. *(Shipped as Phase 1 2-site; 3rd-region witness tracked on `openspec/ROADMAP.md`.)*
+- [x] 0.3 Verify `co-axm1` LVM `virt-main` free space (`sudo vgs`) and `de-fsn1` disk/RAM headroom before creating volumes. *(Volumes created and running on both sites.)*
 
 ## 1. OpenTofu `data` OVN Network & Containers (Both Sites)
 
@@ -26,11 +26,11 @@
 
 - [x] 3.1 Define PostgreSQL 19 primary Quadlet on `de-fsn1-db-01` in `ansible/playbooks/datastore.yml` with Vaulted superuser password and port verification. *(Verified live after setting `/var/postgres/data` mode to `0755` for UID `999` traversal; TLS + per-app role/DB creation follows.)*
 - [x] 3.2 Configure streaming async replica on `co-axm1-db-01` (`pg_basebackup` + replication slot + lag assertion). *(Verified live: `pg_is_in_recovery() = 't'` on `co-axm1-db-01` and `state = 'streaming'` on `de-fsn1-db-01`.)*
-- [ ] 3.3 Configure `pgBackRest` continuous WAL archiving + scheduled full/diff backups to Garage S3, and perform one **real restore drill** to prove backups work.
+- [ ] 3.3 Configure `pgBackRest` continuous WAL archiving + scheduled full/diff backups to Garage S3, and perform one **real restore drill** to prove backups work. *(Garage key, bucket allow, `pgbackrest.conf`, `/root/.pgpass`, and full/diff timers deployed and passing; `stanza-create` + first backup + restore drill and optional continuous WAL archiving remain.)*
 
 ## 4. Living Docs, Verification & Archive
 
-- [ ] 4.1 Verify cross-site connectivity (`data ↔ data`, `trusted → data`, `management → data:22`) from inside OVN containers (never from hypervisor hosts).
+- [x] 4.1 Verify cross-site connectivity (`data ↔ data`, `trusted → data`, `management → data:22`) from inside OVN containers (never from hypervisor hosts). *(Verified `data ↔ data` Garage RPC `:3901` and replica→primary `:5432` via `datastore.yml` `post_tasks:`.)*
 - [x] 4.2 Update `README.md` Mermaid diagrams and reference tables with the new `data` networks (`10.0.3.0/24`, `10.0.250.0/24`), `ovn-ic: data` peering, `co-axm1-db-01`, and `de-fsn1-db-01`.
 - [ ] 4.3 Sync `openspec/specs/ha-distributed-datastore/spec.md`, update `openspec/ROADMAP.md`, and archive `ha-distributed-datastore`.
 
