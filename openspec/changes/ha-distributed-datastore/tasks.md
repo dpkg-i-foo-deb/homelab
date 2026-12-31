@@ -25,6 +25,7 @@
 ## 3. PostgreSQL 19 + pgBackRest Deployment (Podman Quadlet)
 
 - [x] 3.1 Define PostgreSQL 19 primary Quadlet on `de-fsn1-db-01` in `ansible/playbooks/datastore.yml` with Vaulted superuser password and port verification. *(TLS + per-app role/DB creation follows after first boot.)*
+  - **Known issue to fix when resuming:** `postgres:19` pulls cleanly but crash-loops with `mkdir: cannot create directory ‘/var/lib/postgresql’: Permission denied` (rootless Podman maps host `bmc` to container UID `0`, while `postgres` entrypoint/UID handling needs matching ownership or `:U` / `UserNS=keep-id` on `/var/postgres` → `/var/lib/postgresql`).
 - [ ] 3.2 Configure streaming async replica on `co-axm1-db-01` (`pg_basebackup` + replication slot + lag assertion).
 - [ ] 3.3 Configure `pgBackRest` continuous WAL archiving + scheduled full/diff backups to Garage S3, and perform one **real restore drill** to prove backups work.
 
