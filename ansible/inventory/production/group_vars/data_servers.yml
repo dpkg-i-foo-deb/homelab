@@ -7,7 +7,7 @@ garage_rpc_port: 3901
 garage_admin_port: 3903
 garage_data_dir: '/var/garage/data'
 garage_meta_dir: '/var/garage/meta'
-garage_config_dir: '/var/garage/config'
+garage_config_dir: '/home/{{ container_user }}/.config/garage'
 
 postgres_image: '{{ registry_host }}.{{ internet_host }}/dockerhub/library/postgres:19'
 postgres_port: 5432
