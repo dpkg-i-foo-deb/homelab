@@ -1,0 +1,938 @@
+---
+- name: Deploy distributed datastore tier (Garage S3 + PostgreSQL 19)
+  hosts: data_servers
+  gather_facts: true
+  tasks:
+    - name: Validate required Garage and PostgreSQL Vault secrets
+      no_log: true
+      ansible.builtin.assert:
+        that:
+          - vault_garage_rpc_secret is defined
+          - vault_garage_rpc_secret | length == 64
+          - vault_garage_admin_token is defined
+          - vault_garage_admin_token | length > 0
+          - vault_garage_metrics_token is defined
+          - vault_garage_metrics_token | length > 0
+          - vault_postgres_superuser_password is defined
+          - vault_postgres_superuser_password | length > 0
+          - vault_postgres_replication_password is defined
+          - vault_postgres_replication_password | length > 0
+        fail_msg: >-
+          Missing or invalid datastore Vault secrets on {{ inventory_hostname }}.
+          Define vault_garage_rpc_secret (64-hex string), vault_garage_admin_token,
+          vault_garage_metrics_token, vault_postgres_superuser_password, and
+          vault_postgres_replication_password in
+          ansible/inventory/production/group_vars/data_servers/vault.yml (encrypted).
+
+    - name: Ensure Garage directories exist with strict ownership
+      become: true
+      ansible.builtin.file:
+        path: '{{ item.path }}'
+        state: directory
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '{{ item.mode }}'
+      loop:
+        - { path: '{{ garage_config_dir }}', mode: '0700' }
+        - { path: '{{ garage_meta_dir }}', mode: '0700' }
+        - { path: '{{ garage_data_dir }}', mode: '0700' }
+
+    - name: Render Garage configuration file
+      become: true
+      no_log: true
+      ansible.builtin.template:
+        src: templates/garage/garage.toml.j2
+        dest: '{{ garage_config_dir }}/garage.toml'
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0600'
+
+    - name: Deploy Garage S3 Quadlet service
+      ansible.builtin.import_role:
+        name: dpkg_i_foo_deb.homelab.quadlet_service
+      vars:
+        quadlet_service_definition:
+          name: garage
+          image: '{{ garage_image }}'
+          user: '{{ container_user }}'
+          ports:
+            - '{{ garage_s3_port }}:{{ garage_s3_port }}'
+            - '{{ garage_rpc_port }}:{{ garage_rpc_port }}'
+            - '{{ garage_admin_port }}:{{ garage_admin_port }}'
+          file_mounts:
+            - src: '{{ garage_config_dir }}/garage.toml'
+              dest: '/etc/garage.toml:ro,Z'
+              mode: '0600'
+          dir_mounts:
+            - src: '{{ garage_meta_dir }}'
+              dest: '/meta:Z'
+              mode: '0700'
+              recurse: false
+            - src: '{{ garage_data_dir }}'
+              dest: '/data:Z'
+              mode: '0700'
+              recurse: false
+
+    - name: Ensure PostgreSQL parent data directory exists with traversable mode
+      become: true
+      ansible.builtin.file:
+        path: '{{ postgres_data_dir }}'
+        state: directory
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0755'
+
+    - name: Stat PG_VERSION to determine rootless postgres subuid/subgid
+      become: true
+      ansible.builtin.stat:
+        path: '{{ postgres_data_dir }}/19/docker/PG_VERSION'
+      register: datastore_pg_version_stat
+      when: inventory_hostname == postgres_primary_host
+
+    - name: Ensure PostgreSQL 19 PGDATA directory ownership matches PG_VERSION
+      become: true
+      ansible.builtin.file:
+        path: '{{ postgres_data_dir }}/19/docker'
+        state: directory
+        owner: '{{ datastore_pg_version_stat.stat.uid }}'
+        group: '{{ datastore_pg_version_stat.stat.gid }}'
+        mode: '0700'
+      when:
+        - inventory_hostname == postgres_primary_host
+        - datastore_pg_version_stat.stat.exists
+
+    - name: Deploy PostgreSQL 19 primary Quadlet service
+      ansible.builtin.import_role:
+        name: dpkg_i_foo_deb.homelab.quadlet_service
+      vars:
+        quadlet_service_definition:
+          name: postgres
+          image: '{{ postgres_image }}'
+          user: '{{ container_user }}'
+          ports:
+            - '{{ postgres_port }}:{{ postgres_port }}'
+          dir_mounts:
+            - src: '{{ postgres_data_dir }}'
+              dest: '/var/lib/postgresql:Z,U'
+              mode: '0755'
+              recurse: false
+          env:
+            POSTGRES_USER: 'postgres'
+            POSTGRES_PASSWORD: '{{ vault_postgres_superuser_password }}'
+      when: inventory_hostname == postgres_primary_host
+
+    - name: Read local Garage node status via Admin API v1
+      no_log: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/status'
+        method: GET
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        status_code: 200
+        timeout: 10
+      register: datastore_garage_status
+      when: not ansible_check_mode
+
+    - name: Build Garage cluster peer address list
+      run_once: true
+      ansible.builtin.set_fact:
+        datastore_garage_peers: >-
+          {{
+            (datastore_garage_peers | default([])) + [
+              hostvars[item].datastore_garage_status.json.node
+              ~ '@'
+              ~ hostvars[item].ansible_host
+              ~ ':'
+              ~ (garage_rpc_port | string)
+            ]
+          }}
+      loop: "{{ groups['data_servers'] }}"
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Connect all Garage cluster peers via Admin API v1
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/connect'
+        method: POST
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        body_format: json
+        body: '{{ datastore_garage_peers }}'
+        status_code: 200
+        timeout: 15
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Read current Garage cluster layout via Admin API v1
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/layout'
+        method: GET
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        status_code: 200
+        timeout: 10
+      register: datastore_garage_layout
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Initialize Garage layout diff list
+      run_once: true
+      ansible.builtin.set_fact:
+        datastore_garage_layout_changes: []
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Compute desired Garage layout role changes
+      run_once: true
+      vars:
+        nid: '{{ hostvars[item].datastore_garage_status.json.node }}'
+        matches: "{{ (datastore_garage_layout.json.roles | default([])) | selectattr('id', 'equalto', nid) | list }}"
+        existing: "{{ matches[0] if (matches | length > 0) else {} }}"
+      ansible.builtin.set_fact:
+        datastore_garage_layout_changes: >-
+          {{
+            datastore_garage_layout_changes + [{
+              'id': nid,
+              'zone': hostvars[item].garage_zone,
+              'capacity': hostvars[item].garage_capacity_bytes | int,
+              'tags': []
+            }]
+          }}
+      loop: "{{ groups['data_servers'] }}"
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+        - >-
+          (existing.get('zone') != hostvars[item].garage_zone)
+          or ((existing.get('capacity') | int(-1)) != (hostvars[item].garage_capacity_bytes | int))
+
+    - name: Stage desired Garage cluster layout changes via Admin API v1
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/layout'
+        method: POST
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        body_format: json
+        body: '{{ datastore_garage_layout_changes }}'
+        status_code: 200
+        timeout: 15
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+        - datastore_garage_layout_changes | length > 0
+
+    - name: Apply staged Garage cluster layout via Admin API v1
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/layout/apply'
+        method: POST
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        body_format: json
+        body:
+          version: '{{ (datastore_garage_layout.json.version | int) + 1 }}'
+        status_code: 200
+        timeout: 15
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+        - datastore_garage_layout_changes | length > 0
+
+    - name: Check existing Garage buckets via Admin API v1
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/bucket?globalAlias={{ item }}'
+        method: GET
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        status_code: [200, 404]
+        timeout: 10
+      loop: '{{ garage_buckets }}'
+      register: datastore_garage_bucket_checks
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Create missing Garage buckets via Admin API v1
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/bucket'
+        method: POST
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        body_format: json
+        body:
+          globalAlias: '{{ item.item }}'
+        status_code: 200
+        timeout: 10
+      loop: '{{ datastore_garage_bucket_checks.results }}'
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+        - item.status == 404
+
+    - name: Verify Garage admin health endpoint responds locally
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/health'
+        method: GET
+        status_code: [200, 503]
+        timeout: 10
+      register: datastore_garage_health
+      tags:
+        - verify
+      when: not ansible_check_mode
+
+    - name: Assert Garage RPC and S3 ports are listening locally
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: '{{ item }}'
+        timeout: 15
+      loop:
+        - '{{ garage_s3_port }}'
+        - '{{ garage_rpc_port }}'
+        - '{{ garage_admin_port }}'
+      tags:
+        - verify
+      when: not ansible_check_mode
+
+    - name: Assert PostgreSQL port is listening on primary
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: '{{ postgres_port }}'
+        timeout: 15
+      tags:
+        - verify
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+
+    # Last-resort command: no native Ansible module manages roles inside rootless Podman Postgres.
+    - name: Ensure PostgreSQL replication role and slot exist on primary
+      become: true
+      become_user: '{{ container_user }}'
+      no_log: true
+      ansible.builtin.command:
+        argv:
+          - podman
+          - exec
+          - postgres
+          - psql
+          - -v
+          - ON_ERROR_STOP=1
+          - -U
+          - postgres
+          - -c
+          - >-
+            DO $$
+            BEGIN
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '{{ postgres_replication_user }}') THEN
+                CREATE ROLE {{ postgres_replication_user }} WITH REPLICATION LOGIN PASSWORD '{{ vault_postgres_replication_password }}';
+              ELSE
+                ALTER ROLE {{ postgres_replication_user }} WITH REPLICATION LOGIN PASSWORD '{{ vault_postgres_replication_password }}';
+              END IF;
+            END $$;
+            SELECT pg_create_physical_replication_slot('{{ postgres_replication_slot }}')
+            WHERE NOT EXISTS (
+              SELECT 1 FROM pg_replication_slots WHERE slot_name = '{{ postgres_replication_slot }}'
+            );
+      changed_when: false
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+
+    # Last-resort command: no native Ansible module queries container Postgres data_directory.
+    - name: Read PostgreSQL data_directory on primary
+      become: true
+      become_user: '{{ container_user }}'
+      ansible.builtin.command:
+        argv:
+          - podman
+          - exec
+          - postgres
+          - psql
+          - -U
+          - postgres
+          - -tAc
+          - SHOW data_directory;
+      register: datastore_pg_primary_data_dir
+      changed_when: false
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+
+    - name: Allow streaming replication from replica in primary pg_hba.conf
+      become: true
+      ansible.builtin.lineinfile:
+        path: >-
+          {{
+            postgres_data_dir
+            ~ (datastore_pg_primary_data_dir.stdout | trim | regex_replace('^/var/lib/postgresql', ''))
+            ~ '/pg_hba.conf'
+          }}
+        line: "host replication {{ postgres_replication_user }} {{ hostvars[postgres_replica_host].ansible_host }}/32 scram-sha-256"
+        regexp: "^host\\s+replication\\s+{{ postgres_replication_user }}\\s+"
+        state: present
+      register: datastore_pg_hba_change
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+
+    # Last-resort command: reload PostgreSQL config inside container after pg_hba.conf update.
+    - name: Reload PostgreSQL configuration on primary
+      become: true
+      become_user: '{{ container_user }}'
+      ansible.builtin.command:
+        argv:
+          - podman
+          - exec
+          - postgres
+          - psql
+          - -U
+          - postgres
+          - -c
+          - SELECT pg_reload_conf();
+      changed_when: true
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+        - datastore_pg_hba_change.changed
+
+    - name: Check whether PostgreSQL replica PGDATA is already initialized
+      become: true
+      ansible.builtin.stat:
+        path: '{{ postgres_data_dir }}/19/docker/PG_VERSION'
+      register: datastore_pg_replica_initialized
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_replica_host
+
+    # Last-resort command: no native Ansible module runs pg_basebackup inside a rootless Podman container.
+    - name: Bootstrap PostgreSQL 19 async replica via pg_basebackup
+      become: true
+      become_user: '{{ container_user }}'
+      no_log: true
+      ansible.builtin.command:
+        argv:
+          - podman
+          - run
+          - --rm
+          - -v
+          - '{{ postgres_data_dir }}:/var/lib/postgresql:Z,U'
+          - --entrypoint
+          - sh
+          - '{{ postgres_image }}'
+          - -c
+          - >-
+            mkdir -p /var/lib/postgresql/19/docker &&
+            chown 999:999 /var/lib/postgresql/19/docker &&
+            chmod 0700 /var/lib/postgresql/19/docker &&
+            gosu postgres pg_basebackup
+            -d "host={{ hostvars[postgres_primary_host].ansible_host }} port={{ postgres_port }} user={{ postgres_replication_user }} password={{ vault_postgres_replication_password }}"
+            -D /var/lib/postgresql/19/docker
+            -Fp -Xs -R
+            -S {{ postgres_replication_slot }}
+      changed_when: true
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_replica_host
+        - not datastore_pg_replica_initialized.stat.exists
+
+    - name: Deploy PostgreSQL 19 replica Quadlet service
+      ansible.builtin.import_role:
+        name: dpkg_i_foo_deb.homelab.quadlet_service
+      vars:
+        quadlet_service_definition:
+          name: postgres
+          image: '{{ postgres_image }}'
+          user: '{{ container_user }}'
+          ports:
+            - '{{ postgres_port }}:{{ postgres_port }}'
+          dir_mounts:
+            - src: '{{ postgres_data_dir }}'
+              dest: '/var/lib/postgresql:Z,U'
+              mode: '0755'
+              recurse: false
+      when: inventory_hostname == postgres_replica_host
+
+    - name: Assert PostgreSQL port is listening on replica
+      ansible.builtin.wait_for:
+        host: 127.0.0.1
+        port: '{{ postgres_port }}'
+        timeout: 20
+      tags:
+        - verify
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_replica_host
+
+    # Last-resort command: no native Ansible module checks pg_is_in_recovery inside Podman.
+    - name: Verify PostgreSQL replica is in hot-standby recovery mode
+      become: true
+      become_user: '{{ container_user }}'
+      ansible.builtin.command:
+        argv:
+          - podman
+          - exec
+          - postgres
+          - psql
+          - -U
+          - postgres
+          - -tAc
+          - SELECT pg_is_in_recovery();
+      register: datastore_pg_replica_recovery
+      changed_when: false
+      check_mode: false
+      tags:
+        - verify
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_replica_host
+
+    - name: Assert PostgreSQL replica reports recovery=t
+      ansible.builtin.assert:
+        that:
+          - (datastore_pg_replica_recovery.stdout | trim) == 't'
+        fail_msg: >-
+          Expected PostgreSQL replica {{ inventory_hostname }} to be in hot-standby
+          recovery mode (pg_is_in_recovery='{{ datastore_pg_replica_recovery.stdout | trim }}').
+      tags:
+        - verify
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_replica_host
+
+    # Last-resort command: no native Ansible module inspects pg_stat_replication inside Podman.
+    - name: Verify primary sees streaming replica in pg_stat_replication
+      become: true
+      become_user: '{{ container_user }}'
+      ansible.builtin.command:
+        argv:
+          - podman
+          - exec
+          - postgres
+          - psql
+          - -U
+          - postgres
+          - -tAc
+          - >-
+            SELECT state FROM pg_stat_replication
+            WHERE client_addr = '{{ hostvars[postgres_replica_host].ansible_host }}'
+            LIMIT 1;
+      register: datastore_pg_replication_state
+      changed_when: false
+      check_mode: false
+      retries: 6
+      delay: 5
+      until: (datastore_pg_replication_state.stdout | trim) == 'streaming'
+      tags:
+        - verify
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Read pgbackrest Garage bucket info via Admin API v1
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/bucket?globalAlias=pgbackrest'
+        method: GET
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        status_code: 200
+        timeout: 10
+      register: datastore_pgbackrest_bucket
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: List existing Garage access keys via Admin API v1
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/key?list'
+        method: GET
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        status_code: 200
+        timeout: 10
+      register: datastore_pgbackrest_key_list
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Determine existing pgbackrest Garage key ID if present
+      run_once: true
+      vars:
+        matching_keys: "{{ (datastore_pgbackrest_key_list.json | default([])) | selectattr('name', 'equalto', 'pgbackrest') | list }}"
+      ansible.builtin.set_fact:
+        datastore_pgbackrest_existing_key_id: "{{ matching_keys[0].id if (matching_keys | length > 0) else '' }}"
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Fetch existing pgbackrest Garage access key secret via Admin API v1
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/key?id={{ datastore_pgbackrest_existing_key_id }}&showSecretKey=true'
+        method: GET
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        status_code: 200
+        timeout: 10
+      register: datastore_pgbackrest_key_existing
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+        - datastore_pgbackrest_existing_key_id | length > 0
+
+    - name: Create pgbackrest Garage access key via Admin API v1
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/key'
+        method: POST
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        body_format: json
+        body:
+          name: 'pgbackrest'
+        status_code: 200
+        timeout: 10
+      register: datastore_pgbackrest_key_created
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+        - datastore_pgbackrest_existing_key_id | length == 0
+
+    - name: Store resolved pgbackrest Garage S3 credentials
+      no_log: true
+      run_once: true
+      ansible.builtin.set_fact:
+        datastore_pgbackrest_key_id: >-
+          {{
+            datastore_pgbackrest_key_created.json.accessKeyId
+            if (datastore_pgbackrest_existing_key_id | length == 0)
+            else datastore_pgbackrest_key_existing.json.accessKeyId
+          }}
+        datastore_pgbackrest_key_secret: >-
+          {{
+            datastore_pgbackrest_key_created.json.secretAccessKey
+            if (datastore_pgbackrest_existing_key_id | length == 0)
+            else datastore_pgbackrest_key_existing.json.secretAccessKey
+          }}
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Grant pgbackrest key read/write/owner on pgbackrest bucket
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/bucket/allow'
+        method: POST
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        body_format: json
+        body:
+          bucketId: '{{ datastore_pgbackrest_bucket.json.id }}'
+          accessKeyId: '{{ datastore_pgbackrest_key_id }}'
+          permissions:
+            read: true
+            write: true
+            owner: true
+        status_code: 200
+        timeout: 10
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Ensure /etc/apt/keyrings directory exists on primary
+      become: true
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+      when: inventory_hostname == postgres_primary_host
+
+    - name: Download official PostgreSQL PGDG APT signing key on primary
+      become: true
+      ansible.builtin.get_url:
+        url: https://www.postgresql.org/media/keys/ACCC4CF8.asc
+        dest: /etc/apt/keyrings/pgdg.asc
+        owner: root
+        group: root
+        mode: '0644'
+      when: inventory_hostname == postgres_primary_host
+
+    - name: Configure official PostgreSQL PGDG APT repository on primary
+      become: true
+      ansible.builtin.apt_repository:
+        repo: >-
+          deb [signed-by=/etc/apt/keyrings/pgdg.asc]
+          https://apt.postgresql.org/pub/repos/apt
+          {{ ansible_facts['distribution_release'] }}-pgdg main
+        filename: pgdg
+        state: present
+        update_cache: true
+      when: inventory_hostname == postgres_primary_host
+
+    - name: Ensure pgbackrest (PG 19-capable >= 2.59) is installed from PGDG on primary
+      become: true
+      ansible.builtin.apt:
+        name: pgbackrest
+        state: latest
+        update_cache: false
+      when: inventory_hostname == postgres_primary_host
+
+    - name: Ensure pgbackrest directories exist on primary
+      become: true
+      ansible.builtin.file:
+        path: '{{ item }}'
+        state: directory
+        owner: root
+        group: root
+        mode: '0750'
+      loop:
+        - /etc/pgbackrest
+        - /var/log/pgbackrest
+      when: inventory_hostname == postgres_primary_host
+
+    - name: Ensure /var/lib/postgresql/19 parent directory exists on primary
+      become: true
+      ansible.builtin.file:
+        path: /var/lib/postgresql/19
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+      when: inventory_hostname == postgres_primary_host
+
+    - name: Symlink /var/lib/postgresql/19/docker to PostgreSQL host data directory
+      become: true
+      ansible.builtin.file:
+        src: '{{ postgres_data_dir }}/19/docker'
+        dest: /var/lib/postgresql/19/docker
+        state: link
+        follow: false
+        owner: root
+        group: root
+      when: inventory_hostname == postgres_primary_host
+
+    - name: Render /root/.pgpass for pgbackrest TCP connections on primary
+      become: true
+      no_log: true
+      ansible.builtin.copy:
+        dest: /root/.pgpass
+        owner: root
+        group: root
+        mode: '0600'
+        content: "127.0.0.1:{{ postgres_port }}:*:postgres:{{ vault_postgres_superuser_password }}\n"
+      when: inventory_hostname == postgres_primary_host
+
+    - name: Render pgbackrest.conf pointing at local Garage S3 on primary
+      become: true
+      no_log: true
+      ansible.builtin.template:
+        src: templates/pgbackrest/pgbackrest.conf.j2
+        dest: /etc/pgbackrest/pgbackrest.conf
+        owner: root
+        group: root
+        mode: '0600'
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Install systemd service and timer units for pgbackrest backups
+      become: true
+      ansible.builtin.copy:
+        dest: '/etc/systemd/system/{{ item.name }}'
+        owner: root
+        group: root
+        mode: '0644'
+        content: '{{ item.content }}'
+      loop:
+        - name: pgbackrest-full.service
+          content: |
+            [Unit]
+            Description=pgBackRest full backup to Garage S3
+            After=network-online.target
+
+            [Service]
+            Type=oneshot
+            Environment=PGHOST=127.0.0.1
+            Environment=PGPASSFILE=/root/.pgpass
+            ExecStart=/usr/bin/pgbackrest --stanza=main --type=full backup
+        - name: pgbackrest-full.timer
+          content: |
+            [Unit]
+            Description=Weekly pgBackRest full backup to Garage S3
+
+            [Timer]
+            OnCalendar=Sun *-*-* 02:30:00
+            Persistent=true
+
+            [Install]
+            WantedBy=timers.target
+        - name: pgbackrest-diff.service
+          content: |
+            [Unit]
+            Description=pgBackRest differential backup to Garage S3
+            After=network-online.target
+
+            [Service]
+            Type=oneshot
+            Environment=PGHOST=127.0.0.1
+            Environment=PGPASSFILE=/root/.pgpass
+            ExecStart=/usr/bin/pgbackrest --stanza=main --type=diff backup
+        - name: pgbackrest-diff.timer
+          content: |
+            [Unit]
+            Description=Daily pgBackRest differential backup to Garage S3
+
+            [Timer]
+            OnCalendar=Mon..Sat *-*-* 03:00:00
+            Persistent=true
+
+            [Install]
+            WantedBy=timers.target
+      when: inventory_hostname == postgres_primary_host
+
+    - name: Enable and start pgbackrest backup timers on primary
+      become: true
+      ansible.builtin.systemd_service:
+        name: '{{ item }}'
+        enabled: true
+        state: started
+        daemon_reload: true
+      loop:
+        - pgbackrest-full.timer
+        - pgbackrest-diff.timer
+      when: inventory_hostname == postgres_primary_host
+
+    # Last-resort command: no native Ansible module inspects pgBackRest stanza/backup state.
+    - name: Inspect pgBackRest main stanza state on primary
+      become: true
+      ansible.builtin.command:
+        argv:
+          - pgbackrest
+          - --stanza=main
+          - info
+          - --output=json
+      register: datastore_pgbackrest_info_before
+      changed_when: false
+      check_mode: false
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+
+    # Last-resort command: no native Ansible module runs pgBackRest stanza-create.
+    - name: Create pgBackRest main stanza in Garage S3 when missing
+      become: true
+      environment:
+        PGHOST: '127.0.0.1'
+        PGPASSFILE: '/root/.pgpass'
+      ansible.builtin.command:
+        argv:
+          - pgbackrest
+          - --stanza=main
+          - stanza-create
+      changed_when: true
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+        - ((datastore_pgbackrest_info_before.stdout | from_json)[0].status.code | int) != 0
+
+    # Last-resort command: no native Ansible module runs an initial pgBackRest full backup.
+    - name: Run initial pgBackRest full backup to Garage S3 when none exist
+      become: true
+      environment:
+        PGHOST: '127.0.0.1'
+        PGPASSFILE: '/root/.pgpass'
+      ansible.builtin.command:
+        argv:
+          - pgbackrest
+          - --stanza=main
+          - --type=full
+          - backup
+      changed_when: true
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+        - ((datastore_pgbackrest_info_before.stdout | from_json)[0].backup | default([]) | length) == 0
+
+    # Last-resort command: no native Ansible module inspects pgBackRest stanza/backup state.
+    - name: Verify pgBackRest main stanza and backup exist in Garage S3
+      become: true
+      ansible.builtin.command:
+        argv:
+          - pgbackrest
+          - --stanza=main
+          - info
+          - --output=json
+      register: datastore_pgbackrest_info_after
+      changed_when: false
+      check_mode: false
+      tags:
+        - verify
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+
+    - name: Assert pgBackRest main stanza is healthy with at least one backup
+      vars:
+        stanza: '{{ (datastore_pgbackrest_info_after.stdout | from_json)[0] }}'
+      ansible.builtin.assert:
+        that:
+          - (stanza.status.code | int) == 0
+          - (stanza.backup | default([]) | length) >= 1
+        fail_msg: >-
+          Expected pgBackRest stanza 'main' on {{ inventory_hostname }} to be OK
+          with at least one backup (status={{ stanza.status | default({}) }},
+          backups={{ stanza.backup | default([]) | length }}).
+      tags:
+        - verify
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+
+  post_tasks:
+    - name: Verify cross-site Garage RPC connectivity from each data node
+      ansible.builtin.wait_for:
+        host: "{{ hostvars[item].ansible_host }}"
+        port: '{{ garage_rpc_port }}'
+        timeout: 10
+      loop: "{{ groups['data_servers'] }}"
+      tags:
+        - verify
+      when:
+        - not ansible_check_mode
+        - item != inventory_hostname
+
+    - name: Verify replica can reach primary PostgreSQL port across OVN-IC
+      ansible.builtin.wait_for:
+        host: "{{ hostvars[postgres_primary_host].ansible_host }}"
+        port: '{{ postgres_port }}'
+        timeout: 10
+      tags:
+        - verify
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_replica_host

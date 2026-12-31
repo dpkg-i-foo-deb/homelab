@@ -11,6 +11,7 @@ module "system_containers" {
   dmz_net        = var.dmz_net
   management_net = var.management_net
   monitoring_net = var.monitoring_net
+  data_net       = var.data_net
 
 
   ansible_password   = var.ansible_password

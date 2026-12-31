@@ -16,4 +16,5 @@ module "default" {
   dmz_net        = module.networks.dmz
   management_net = module.networks.management
   monitoring_net = module.networks.monitoring
+  data_net       = module.networks.data
 }

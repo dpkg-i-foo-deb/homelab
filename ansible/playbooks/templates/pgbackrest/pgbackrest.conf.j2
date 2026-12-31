@@ -1,0 +1,39 @@
+# Managed by Ansible (datastore.yml). Zero manual edits.
+[global]
+repo1-type=s3
+repo1-s3-endpoint={{ s3_host }}.{{ internet_host }}
+repo1-storage-port=443
+repo1-s3-uri-style=path
+repo1-storage-verify-tls=y
+repo1-s3-region={{ garage_s3_region }}
+repo1-s3-bucket=pgbackrest
+repo1-s3-key={{ datastore_pgbackrest_key_id }}
+repo1-s3-key-secret={{ datastore_pgbackrest_key_secret }}
+repo1-path=/pgbackrest
+repo1-retention-full=2
+repo1-retention-diff=7
+# WAN optimization for geo-distributed Garage S3 (rf=2 across DE <-> CO wg-ovn):
+# bundle tiny 8KB PG files into fewer S3 objects and compress with zstd.
+process-max={{ pgbackrest_process_max | default(2) }}
+compress-type=zst
+repo1-bundle=y
+repo1-bundle-size=20MiB
+repo1-bundle-limit=10MiB
+repo1-block=y
+log-path=/var/log/pgbackrest
+log-level-console=info
+log-level-file=detail
+start-fast=y
+# Scheduled full/diff backups run from the host against containerized Postgres 19.
+# pgBackRest >= 2.59.0 requires allow-root=y when running as root (needed to read
+# rootless Podman subuid-mapped PGDATA).
+allow-root=y
+# Enable continuous WAL archiving once pgbackrest is available inside the PG container
+# (or paired with pg_receivewal).
+archive-check=n
+archive-copy=n
+
+[main]
+pg1-path=/var/lib/postgresql/19/docker
+pg1-port={{ postgres_port }}
+pg1-user=postgres

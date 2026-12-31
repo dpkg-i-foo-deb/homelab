@@ -3,7 +3,7 @@ resource "incus_storage_volume" "vpn_data" {
   pool    = var.virt_main_pool
   project = "default"
   config = {
-    size = "1GiB"
+    size = "3GiB"
   }
 }
 

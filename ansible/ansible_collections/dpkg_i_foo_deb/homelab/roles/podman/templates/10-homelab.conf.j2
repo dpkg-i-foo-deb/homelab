@@ -1,0 +1,4 @@
+# Managed by Ansible (dpkg_i_foo_deb.homelab.podman).
+# Stage image pulls inside <graphRoot>/tmp instead of RAM-bound /var/tmp tmpfs.
+[engine]
+image_copy_tmp_dir = "{{ podman_image_copy_tmp_dir }}"

@@ -33,11 +33,14 @@
     - podman_auth_username | length > 0
     - podman_auth_password | length > 0
 
+- name: Configure Podman containers.conf drop-in for container user
+  ansible.builtin.include_tasks: containers_conf.yml
+
 - name: Configure podman-auto-update.timer for container user
   ansible.builtin.include_tasks: auto_update.yml
   when: podman_auto_update_enabled | bool
 
-- name: Verify persistent Podman registry auth and auto-update timer
+- name: Verify persistent Podman registry auth, containers.conf, and auto-update timer
   ansible.builtin.import_tasks: verify.yml
   tags:
     - verify

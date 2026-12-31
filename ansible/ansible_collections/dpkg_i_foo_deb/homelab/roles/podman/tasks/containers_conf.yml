@@ -1,0 +1,60 @@
+---
+- name: Resolve home directory for Podman containers.conf drop-in
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ podman_auth_user }}"
+  register: podman_containers_conf_passwd
+
+- name: Ensure Podman containers config directory exists
+  become: true
+  ansible.builtin.file:
+    path: "{{ podman_containers_conf_passwd.ansible_facts.getent_passwd[podman_auth_user][4] }}/.config/containers"
+    state: directory
+    owner: "{{ podman_auth_user }}"
+    group: "{{ podman_auth_user }}"
+    mode: "{{ podman_auth_dir_mode }}"
+
+- name: Ensure Podman containers.conf.d directory exists
+  become: true
+  ansible.builtin.file:
+    path: "{{ podman_containers_conf_passwd.ansible_facts.getent_passwd[podman_auth_user][4] }}/.config/containers/containers.conf.d"
+    state: directory
+    owner: "{{ podman_auth_user }}"
+    group: "{{ podman_auth_user }}"
+    mode: '0755'
+
+- name: Deploy Podman containers.conf drop-in for image pull staging
+  become: true
+  ansible.builtin.template:
+    src: 10-homelab.conf.j2
+    dest: "{{ podman_containers_conf_passwd.ansible_facts.getent_passwd[podman_auth_user][4] }}/.config/containers/containers.conf.d/10-homelab.conf"
+    owner: "{{ podman_auth_user }}"
+    group: "{{ podman_auth_user }}"
+    mode: '0644'
+
+# Last-resort command: no native Ansible module inspects rootless Podman GraphRoot.
+- name: Read Podman GraphRoot for image copy temp directory
+  become: true
+  become_user: "{{ podman_auth_user }}"
+  ansible.builtin.command:
+    argv:
+      - podman
+      - info
+      - --format
+      - "{% raw %}{{ .Store.GraphRoot }}{% endraw %}"
+  register: podman_containers_conf_graph_root
+  changed_when: false
+  check_mode: false
+  when: podman_image_copy_tmp_dir == 'storage'
+
+- name: Ensure Podman image copy temp directory exists inside GraphRoot
+  become: true
+  ansible.builtin.file:
+    path: "{{ podman_containers_conf_graph_root.stdout | trim }}/tmp"
+    state: directory
+    owner: "{{ podman_auth_user }}"
+    group: "{{ podman_auth_user }}"
+    mode: '0700'
+  when:
+    - podman_image_copy_tmp_dir == 'storage'
+    - podman_containers_conf_graph_root.stdout | trim | length > 0

@@ -114,3 +114,70 @@
       (UnitFileState={{ podman_verify_timer.status.UnitFileState | default('unknown') }},
        ActiveState={{ podman_verify_timer.status.ActiveState | default('unknown') }}).
   when: podman_auto_update_enabled | bool
+
+- name: Resolve home directory for Podman containers.conf verification
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ podman_auth_user }}"
+  register: podman_verify_conf_passwd
+
+- name: Stat Podman containers.conf drop-in
+  become: true
+  ansible.builtin.stat:
+    path: "{{ podman_verify_conf_passwd.ansible_facts.getent_passwd[podman_auth_user][4] }}/.config/containers/containers.conf.d/10-homelab.conf"
+  register: podman_verify_conf_stat
+
+- name: Verify Podman containers.conf drop-in exists with mode 0644
+  ansible.builtin.assert:
+    that:
+      - podman_verify_conf_stat.stat.exists
+      - podman_verify_conf_stat.stat.pw_name == podman_auth_user
+      - podman_verify_conf_stat.stat.mode == '0644'
+    fail_msg: >-
+      Expected mode 0644 containers.conf.d/10-homelab.conf owned by
+      {{ podman_auth_user }} on {{ inventory_hostname }}.
+
+# Last-resort command: no native Ansible module inspects rootless Podman store paths.
+- name: Read Podman GraphRoot and ImageCopyTmpDir
+  become: true
+  become_user: "{{ podman_auth_user }}"
+  ansible.builtin.command:
+    argv:
+      - podman
+      - info
+      - --format
+      - "{% raw %}{{ .Store.GraphRoot }}|{{ .Store.ImageCopyTmpDir }}{% endraw %}"
+  register: podman_verify_store_dirs
+  changed_when: false
+  check_mode: false
+
+- name: Assert Podman ImageCopyTmpDir resides inside GraphRoot
+  vars:
+    podman_verify_graph_root: "{{ (podman_verify_store_dirs.stdout | trim).split('|')[0] }}"
+    podman_verify_copy_tmp_dir: "{{ (podman_verify_store_dirs.stdout | trim).split('|')[1] | default('') }}"
+  ansible.builtin.assert:
+    that:
+      - podman_verify_graph_root | length > 0
+      - podman_verify_copy_tmp_dir | length > 0
+      - podman_verify_copy_tmp_dir is match('^' ~ (podman_verify_graph_root | regex_escape) ~ '(/|$)')
+      - podman_verify_copy_tmp_dir not in ['/var/tmp', '/tmp']
+    fail_msg: >-
+      Expected Podman ImageCopyTmpDir inside GraphRoot on {{ inventory_hostname }}
+      (GraphRoot='{{ podman_verify_graph_root }}', ImageCopyTmpDir='{{ podman_verify_copy_tmp_dir }}').
+
+- name: Stat Podman ImageCopyTmpDir directory
+  become: true
+  ansible.builtin.stat:
+    path: "{{ (podman_verify_store_dirs.stdout | trim).split('|')[1] }}"
+  register: podman_verify_copy_tmp_stat
+
+- name: Verify Podman ImageCopyTmpDir exists and is a directory owned by container user
+  ansible.builtin.assert:
+    that:
+      - podman_verify_copy_tmp_stat.stat.exists
+      - podman_verify_copy_tmp_stat.stat.isdir
+      - podman_verify_copy_tmp_stat.stat.pw_name == podman_auth_user
+    fail_msg: >-
+      Expected Podman ImageCopyTmpDir directory
+      '{{ (podman_verify_store_dirs.stdout | trim).split('|')[1] }}'
+      to exist and be owned by {{ podman_auth_user }} on {{ inventory_hostname }}.
