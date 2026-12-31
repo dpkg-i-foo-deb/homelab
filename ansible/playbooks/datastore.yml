@@ -73,14 +73,14 @@
               mode: '0700'
               recurse: false
 
-    - name: Ensure PostgreSQL data directory exists with strict ownership
+    - name: Ensure PostgreSQL parent data directory exists with traversable mode
       become: true
       ansible.builtin.file:
         path: '{{ postgres_data_dir }}'
         state: directory
         owner: '{{ container_user }}'
         group: '{{ container_user }}'
-        mode: '0700'
+        mode: '0755'
 
     - name: Deploy PostgreSQL 19 primary Quadlet service
       ansible.builtin.import_role:
@@ -95,7 +95,7 @@
           dir_mounts:
             - src: '{{ postgres_data_dir }}'
               dest: '/var/lib/postgresql:Z,U'
-              mode: '0700'
+              mode: '0755'
               recurse: false
           env:
             POSTGRES_USER: 'postgres'
