@@ -56,6 +56,7 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
 
 - [ ] **Apply canonical hostname naming schema across every server** — set hostnames to match the naming schema and adjust bash prompts accordingly. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Safely apply `roles/base` to hypervisors (`co-axm1-hv-01`, `de-fsn1-hv-01`)** — guard container-only tasks (e.g., `tmpfs:` journal checks, DNS drift checks, or container-specific defaults) so `roles/base` can run cleanly on both hypervisors and bring baseline UX/config (like the custom bash prompt, dotfiles, and tooling) into parity without affecting OOB access, OVN, or WireGuard.
+- [ ] **Review newly released 7.8** — evaluate new features, fixes, and breaking changes to identify what the homelab is missing, what we can take advantage of, and what needs adjusting.
 - [ ] **Standardize timezone to `UTC` across all hypervisors and containers** — switch OS/cloud-init timezone from `America/Bogota` to `UTC` everywhere for clean log/metric correlation, and configure local timezone (`America/Bogota`) solely in the UI of the new monitoring tool (**Perses**).
 - [ ] **Trim systemd services in system containers** — audit running units, disable/remove unnecessary services, and update cloud-init templates accordingly. *(Origin: `linux-bridge-2-ovn`)*
 - [ ] **Review and optimize `tmpfs` mounts in system containers** — move ephemeral/disposable mountpoints to RAM (`tmpfs`) to improve performance safely. *(Origin: `linux-bridge-2-ovn`)*
