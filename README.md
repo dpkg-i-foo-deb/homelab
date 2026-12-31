@@ -20,7 +20,7 @@ Hybrid Infrastructure-as-Code homelab split across two independent **Incus** sit
 | **Overlay Underlay (`wg-ovn`)** | `10.250.0.2/24` (spoke, MTU `1420`) | `10.250.0.1/24` (hub + OVN-IC DBs, UDP `51830`) |
 | **Rescue VPN (`wg-rescue`)** | `10.255.0.2/24` (spoke, MTU `1420`) | `10.255.0.1/24` (hub, UDP `51820`; admin clients `.100+`) |
 | **OVN Uplink Bridge** | `ovn-uplink` (`10.240.0.1/24`, range `.10–.250`) | `ovn-uplink` (`10.241.0.1/24`, range `.10–.250`) |
-| **Workload Subnets (MTU `1360`)** | `10.0.0.0/24`–`10.0.8.0/24` | `10.0.251.0/24`, `10.0.253.0/24`, `10.0.254.0/24` |
+| **Workload Subnets (MTU `1360`)** | `10.0.0.0/24`–`10.0.8.0/24` | `10.0.250.0/24`, `10.0.251.0/24`, `10.0.253.0/24`, `10.0.254.0/24`, `10.0.255.0/24` |
 | **Ingress Entry** | `192.168.8.10` (`53`, `80`, `443` TCP+UDP) | `46.224.174.85` (`80`, `443` TCP+UDP) |
 | **Hypervisor OOB Hardening** | `powertop` disabled, bare-metal PM lock, `enp4s0` metric `100` / USB rescue `600` | `powertop` disabled, `50-cloud-init` untouched |
 
@@ -97,10 +97,22 @@ flowchart LR
   co_dns <--> co_mon
   co_dns <--> co_untrusted
   co_trusted <--> co_mon
+  co_data <--> co_trusted
+  co_data <--> co_mgmt
+  co_data <--> co_mon
+  co_data <--> co_dns
+  co_data <--> co_rp
 
   de_mgmt <--> de_dmz
   de_mgmt <--> de_trusted
   de_dmz <--> de_trusted
+  de_dmz <--> de_mon
+  de_mgmt <--> de_mon
+  de_mon <--> de_trusted
+  de_data <--> de_trusted
+  de_data <--> de_mgmt
+  de_data <--> de_mon
+  de_data <--> de_dmz
 ```
 
 > **Note:** `ovn-smoke` is a temporary smoke-test network slated for cleanup (see [ROADMAP.md](openspec/ROADMAP.md)). Legacy Linux bridges, both `transit` networks, and both `vpn-gateway` containers have been retired.
@@ -116,6 +128,7 @@ flowchart LR
   lan["Home LAN (192.168.8.0/24)"]
   router["GL-MT6000 Router (192.168.8.1)"]
   inet["Public Internet"]
+  cf["Cloudflare DNS (DNS-only · no proxy)"]
   doh["DoH Upstreams (1.1.1.1 · 8.8.8.8)"]
 
   subgraph CO_ING["co-axm1 Ingress & DNS"]
@@ -125,14 +138,17 @@ flowchart LR
     dns_home["dns-home (10.0.2.2 · Blocky)"]
     dns_vpn["dns-vpn (10.0.2.4 · Blocky)"]
     dns_lab["dns-lab (10.0.2.5 · Blocky)"]
-    co_caddy["co-axm1-proxy (10.0.5.10 · Caddy)"]
+    co_caddy["co-axm1-proxy (10.0.5.10 · Caddy + Coraza)"]
     co_wkld["co-axm1 OVN Containers"]
+    co_s3["co-axm1-db-01 (10.0.3.10:3900 · Garage S3)"]
   end
 
-  subgraph DE_ING["de-fsn1 Public Ingress"]
+  subgraph DE_ING["de-fsn1 Public Ingress & DNS"]
     de_fwd["ovn-uplink forward (46.224.174.85:80/443)"]
     de_dmz_fwd["dmz forward (10.241.0.240:80/443)"]
-    de_caddy["de-fsn1-proxy (10.0.253.10 · Caddy)"]
+    de_caddy["de-fsn1-proxy (10.0.253.10 · Caddy + Coraza)"]
+    de_dns_lab["de-fsn1-dns-lab (10.0.254.5 · Blocky)"]
+    de_s3["de-fsn1-db-01 (10.0.250.10:3900 · Garage S3)"]
   end
 
   lan --> router
@@ -145,13 +161,18 @@ flowchart LR
   dns_home -->|"DoH 443"| doh
   dns_vpn -->|"DoH 443"| doh
   dns_lab -->|"DoH 443"| doh
+  de_dns_lab -->|"DoH 443"| doh
 
   dns_home -.->|"local hosts -> 192.168.8.10"| co_fwd
   dns_vpn -.->|"local hosts -> 192.168.8.10"| co_fwd
-  dns_lab -.->|"local hosts -> 10.0.5.10"| co_caddy
+  dns_lab -.->|"registry.baremetalcloud.org & s3.baremetalcloud.org -> 10.0.5.10"| co_caddy
+  de_dns_lab -.->|"registry.baremetalcloud.org & s3.baremetalcloud.org -> 10.0.253.10"| de_caddy
 
+  inet -->|"public_dns.yml A records"| cf -.->|"46.224.174.85"| de_fwd
   inet -->|"TCP/UDP 80 & 443"| de_fwd --> de_dmz_fwd --> de_caddy
   de_caddy -.->|"cross-site ovn-ic: dmz"| co_caddy
+  co_caddy -->|"s3.baremetalcloud.org (local-first)"| co_s3
+  de_caddy -->|"s3.baremetalcloud.org (local-first)"| de_s3
 ```
 
 ---
@@ -178,6 +199,9 @@ flowchart TB
       dv["co-axm1-dns-vpn (10.0.2.4) · Blocky"]
       dl["co-axm1-dns-lab (10.0.2.5) · Blocky"]
     end
+    subgraph CO_DATA["data (10.0.3.0/24)"]
+      cdb["co-axm1-db-01 (10.0.3.10) · Garage S3 · PostgreSQL 19 (replica)"]
+    end
     subgraph CO_OTHER["dmz · monitoring · torrent"]
       cp["co-axm1-proxy (10.0.5.10) · Caddy · Promtail"]
       cm["co-axm1-mon (10.0.7.10) · Gatus · Prometheus · Loki · Grafana"]
@@ -187,6 +211,9 @@ flowchart TB
 
   subgraph DE_W["de-fsn1 (vps-hetzner)"]
     direction LR
+    subgraph DE_DATA["data (10.0.250.0/24)"]
+      ddb["de-fsn1-db-01 (10.0.250.10) · Garage S3 · PostgreSQL 19 (primary) · pgBackRest"]
+    end
     subgraph DE_M["management (10.0.251.0/24)"]
       rem["de-fsn1-remote (10.0.251.10) · Termix"]
     end
@@ -221,7 +248,7 @@ flowchart LR
   cron["Daily Cron (03:00 · site.yml)"]
   bastion["co-axm1-bastion (OpenTofu state + Ansible)"]
   incus["Incus APIs (cube · hetzner-vps)"]
-  hosts["18 Managed Hosts (co-axm1 + de-fsn1)"]
+  hosts["22 Managed Hosts (co-axm1 + de-fsn1)"]
 
   dev --> pr --> main
   main -->|"push path filters"| wp
@@ -271,11 +298,11 @@ flowchart LR
 | `co-axm1` | `co-axm1-dns-home` | `dns` | `10.0.2.2` | Blocky DNS (LAN → `192.168.8.10`) |
 | `co-axm1` | `co-axm1-dns-vpn` | `dns` | `10.0.2.4` | Blocky DNS (VPN → `192.168.8.10`) |
 | `co-axm1` | `co-axm1-dns-lab` | `dns` | `10.0.2.5` | Blocky DNS (OVN → `10.0.5.10`) |
-| `co-axm1` | `co-axm1-db-01` | `data` | `10.0.3.10` | Garage S3 (`rf=2`), PostgreSQL 19 async replica *(Phase 1)* |
+| `co-axm1` | `co-axm1-db-01` | `data` | `10.0.3.10` | Garage S3 (`rf=2`), PostgreSQL 19 async replica |
 | `co-axm1` | `torrent` *(not in `hosts.yaml`)* | `torrent` | `10.0.4.10` | qBittorrent (`ansible/playbooks/torrent.yml`) |
 | `co-axm1` | `co-axm1-proxy` | `dmz` | `10.0.5.10` | Caddy (`home-server`), Promtail |
 | `co-axm1` | `co-axm1-mon` | `monitoring` | `10.0.7.10` | Gatus, Prometheus, Loki, Grafana |
-| `de-fsn1` | `de-fsn1-db-01` | `data` | `10.0.250.10` | Garage S3 (`rf=2`), PostgreSQL 19 primary *(Phase 1)* |
+| `de-fsn1` | `de-fsn1-db-01` | `data` | `10.0.250.10` | Garage S3 (`rf=2`), PostgreSQL 19 primary, `pgBackRest` (`s3.baremetalcloud.org`, Sun full / Mon–Sat diff) |
 | `de-fsn1` | `de-fsn1-remote` | `management` | `10.0.251.10` | Termix |
 | `de-fsn1` | `de-fsn1-mon` | `monitoring` | `10.0.255.10` | Gatus |
 | `de-fsn1` | `de-fsn1-proxy` | `dmz` | `10.0.253.10` | Caddy (`vps`), Promtail |
