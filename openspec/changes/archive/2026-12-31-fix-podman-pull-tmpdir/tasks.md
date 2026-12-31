@@ -19,4 +19,4 @@
 
 ## 3. Archive & Resume
 
-- [ ] 3.1 Sync `openspec/specs/podman-pull-storage/spec.md`, archive `fix-podman-pull-tmpdir`, and resume `ha-distributed-datastore`.
+- [x] 3.1 Sync `openspec/specs/podman-pull-storage/spec.md`, archive `fix-podman-pull-tmpdir`, and resume `ha-distributed-datastore`.
