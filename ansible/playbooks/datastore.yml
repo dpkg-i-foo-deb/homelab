@@ -59,13 +59,19 @@
             - '{{ garage_s3_port }}:{{ garage_s3_port }}'
             - '{{ garage_rpc_port }}:{{ garage_rpc_port }}'
             - '{{ garage_admin_port }}:{{ garage_admin_port }}'
-          dir_mounts:
+          file_mounts:
             - src: '{{ garage_config_dir }}/garage.toml'
               dest: '/etc/garage.toml:ro,Z'
+              mode: '0600'
+          dir_mounts:
             - src: '{{ garage_meta_dir }}'
               dest: '/meta:Z'
+              mode: '0700'
+              recurse: false
             - src: '{{ garage_data_dir }}'
               dest: '/data:Z'
+              mode: '0700'
+              recurse: false
 
     - name: Ensure PostgreSQL data directory exists with strict ownership
       become: true
@@ -89,6 +95,8 @@
           dir_mounts:
             - src: '{{ postgres_data_dir }}'
               dest: '/var/lib/postgresql:Z'
+              mode: '0700'
+              recurse: false
           env:
             POSTGRES_USER: 'postgres'
             POSTGRES_PASSWORD: '{{ vault_postgres_superuser_password }}'
