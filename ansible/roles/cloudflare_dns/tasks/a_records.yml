@@ -5,6 +5,7 @@
     record: '{{ item.record }}'
     type: A
     value: '{{ item.value }}'
+    proxied: false
     comment: '{{ item.comment | default(omit) }}'
     api_token: '{{ cloudflare_dns_token }}'
   loop: '{{ cloudflare_dns_data }}'

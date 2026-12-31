@@ -22,7 +22,7 @@
 - [x] 2.1b Update `garage_config_dir` in `ansible/inventory/production/group_vars/data_servers.yml` from `/var/garage/config` → `/home/{{ container_user }}/.config/garage` (XDG compliance).
 - [x] 2.2 Bootstrap Garage cluster layout across `co-axm1` and `de-fsn1` (`rf=2`) and create initial scoped buckets (`pgbackrest`, `observability`) declaratively via Admin API v1 (`ansible.builtin.uri` in `datastore.yml`). *(Cross-site S3 put/get/delete verification to follow.)*
 - [x] 2.3 Expose Garage S3 (`:3900` only) at `https://s3.baremetalcloud.org` via both site Caddy proxies (`lb_policy first`, `health_status 403`), tuned Coraza WAF (`garage-s3.conf.j2`), Blocky DNS (`s3_host: s3`), and `pgBackRest` verified HTTPS (`:443`, `repo1-storage-verify-tls=y`).
-- [ ] 2.4 Ensure public Cloudflare **DNS-only** (grey cloud, never proxied) A record exists for `s3.baremetalcloud.org` → `46.224.174.85`. *(No Cloudflare OpenTofu provider is configured in this repo yet.)*
+- [x] 2.4 Declare public Cloudflare **DNS-only** (grey cloud, `proxied: false`) A record for `s3.baremetalcloud.org` → `{{ public_ip }}` in `ansible/playbooks/public_dns.yml` (enforced by `ansible/roles/cloudflare_dns/tasks/a_records.yml`).
 
 ## 3. PostgreSQL 19 + pgBackRest Deployment (Podman Quadlet)
 
