@@ -109,7 +109,7 @@ flowchart LR
 
 ## 2. Ingress & Split-Horizon DNS Flow
 
-External and home LAN traffic enters exclusively through chained native `incus_network_forward` resources (zero custom `nftables` rules). Blocky DNS uses literal-IP DoH upstreams and serves split-horizon answers for `co-axm1` services so LAN/VPN clients hit Caddy via `192.168.8.10` while internal OVN containers reach `10.0.5.10` directly (serving `registry.baremetalcloud.org` over canonical HTTPS `:443`).
+External and home LAN traffic enters exclusively through chained native `incus_network_forward` resources (zero custom `nftables` rules). All public Cloudflare DNS records are strictly **DNS-only** (grey cloud; Caddy with OWASP Coraza WAF is the sole reverse proxy). Blocky DNS uses literal-IP DoH upstreams and serves split-horizon answers for `co-axm1` services so LAN/VPN clients hit Caddy via `192.168.8.10` while internal OVN containers reach `10.0.5.10` directly (serving `registry.baremetalcloud.org` and `s3.baremetalcloud.org` over canonical HTTPS `:443` with local-first failover).
 
 ```mermaid
 flowchart LR

@@ -108,3 +108,14 @@ Why this beats putting DBs on `trusted`:
 3. **Immich DB (resolved):** **Option A** — keep `immich_postgres` dedicated/app-coupled on `co-axm1-media` with backups to Garage S3.
 4. **XDG config placement (resolved):** Config files in `/home/{{ container_user }}/.config/<service>/` for this change and all future changes.
 5. **3rd witness timing (open):** Plan **Phase 1** (2-site Postgres primary/async-replica + Garage `rf=2`) first, or budget a tiny 3rd witness VPS up front for immediate Patroni + Garage `rf=3`?
+
+## 8. Unified TLS S3 Endpoint (`s3.baremetalcloud.org`)
+
+Because `pgBackRest` strictly refuses plain HTTP for S3 (`pgbackrest/pgbackrest#2357`), Garage S3 (`:3900` only — never `:3901` RPC or `:3903` Admin) is fronted by **both** site Caddy proxies:
+
+- **`co-axm1-proxy`** (`templates/caddy/sites/home-server/garage-s3.caddy.j2`): `lb_policy first` → `http://10.0.3.10:3900` (primary), `http://10.0.250.10:3900` (fallback).
+- **`de-fsn1-proxy`** (`templates/caddy/sites/vps/garage-s3.caddy.j2`): `lb_policy first` → `http://10.0.250.10:3900` (primary), `http://10.0.3.10:3900` (fallback).
+- **Health checks:** `health_uri /`, `health_status 403` (unauthenticated Garage S3 always returns `403 Forbidden` because SigV4 authentication is enforced on every request).
+- **OWASP Coraza WAF** (`templates/caddy/waf/rules/garage-s3.conf.j2`, rule ID `900210`): allows S3 HTTP methods/binary `Content-Type`s and disables `requestBodyAccess` so large backup blobs and compressed archives are never buffered or falsely blocked.
+- **DNS:** `s3_host: s3` in `group_vars/all.yml`, mapped to `blocky_reverse_proxy_target` on **all** Blocky DNS profiles (`de-fsn1` & `co-axm1`), and **DNS-only** (grey cloud) on Cloudflare — Cloudflare Proxy is forbidden across the homelab.
+- **`pgBackRest`:** `repo1-s3-endpoint=s3.baremetalcloud.org`, `repo1-storage-port=443`, `repo1-storage-verify-tls=y`, `repo1-s3-uri-style=path`.

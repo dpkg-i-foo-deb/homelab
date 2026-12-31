@@ -26,6 +26,8 @@ vpn_host: vpn
 
 registry_host: registry
 
+s3_host: s3
+
 code_personal_host: personal.code
 
 remote_ssh_host: termix

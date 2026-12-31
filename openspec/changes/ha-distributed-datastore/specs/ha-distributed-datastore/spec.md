@@ -38,3 +38,10 @@ Service configuration files for this change and all future changes SHALL be stor
 #### Scenario: Garage configuration lives under XDG ~/.config
 - **WHEN** `datastore.yml` configures Garage on `data_servers`
 - **THEN** `garage.toml` is rendered at `/home/{{ container_user }}/.config/garage/garage.toml` (`0600`) and mounted read-only into the Garage Quadlet container while `/var/garage/data` and `/var/garage/meta` stay on the `virt-main` volume
+
+### Requirement: Garage S3 is exposed over verified TLS with local-first Caddy failover
+Garage S3 (port `3900` only — never RPC `3901` or Admin `3903`) SHALL be exposed at `https://s3.baremetalcloud.org` through site Caddy (`co-axm1-proxy`, `de-fsn1-proxy`) using `lb_policy first` (local site primary, remote site fallback, `health_uri /`, `health_status 403`), SigV4 authentication enforced on every request, tuned OWASP Coraza rules (`garage-s3.conf`) disabling request-body buffering for binary blobs/archives, Blocky DNS entries across all DNS profiles, and DNS-only (grey cloud) Cloudflare DNS. `pgBackRest` SHALL connect strictly over verified HTTPS (`:443`, `repo1-storage-verify-tls=y`).
+
+#### Scenario: pgBackRest backs up to Garage S3 over verified HTTPS
+- **WHEN** `datastore.yml` runs `pgbackrest --stanza=main stanza-create` and full backup on `de-fsn1-db-01`
+- **THEN** traffic flows to `https://s3.baremetalcloud.org:443` through Caddy (SigV4 authenticated, Coraza allowing binary PUT/GET/DELETE), TLS verification succeeds, and at least one backup is recorded in `pgbackrest info`

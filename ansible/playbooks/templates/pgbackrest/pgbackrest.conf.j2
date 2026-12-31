@@ -1,10 +1,10 @@
 # Managed by Ansible (datastore.yml). Zero manual edits.
 [global]
 repo1-type=s3
-repo1-s3-endpoint=127.0.0.1
-repo1-s3-port={{ garage_s3_port }}
+repo1-s3-endpoint={{ s3_host }}.{{ internet_host }}
+repo1-storage-port=443
 repo1-s3-uri-style=path
-repo1-s3-verify-tls=n
+repo1-storage-verify-tls=y
 repo1-s3-region={{ garage_s3_region }}
 repo1-s3-bucket=pgbackrest
 repo1-s3-key={{ datastore_pgbackrest_key_id }}

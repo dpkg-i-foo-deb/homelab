@@ -1,0 +1,13 @@
+# S3 SigV4 API (Garage): allow PUT/DELETE/HEAD/GET/OPTIONS, binary Content-Types,
+# repeated S3 query args, and disable request-body inspection so large backup blobs
+# and compressed archives are never buffered or falsely blocked by OWASP CRS.
+SecRule REQUEST_URI "@rx ^/" \
+  "id:900210,\
+  phase:1,\
+  pass,\
+  nolog,\
+  ctl:ruleRemoveById=911100,\
+  ctl:ruleRemoveById=920420,\
+  ctl:ruleRemoveById=920230,\
+  ctl:ruleRemoveById=920270,\
+  ctl:requestBodyAccess=Off"
