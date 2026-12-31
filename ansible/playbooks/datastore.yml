@@ -524,3 +524,230 @@
         - not ansible_check_mode
         - inventory_hostname == postgres_primary_host
         - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Read pgbackrest Garage bucket info via Admin API v1
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/bucket?globalAlias=pgbackrest'
+        method: GET
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        status_code: 200
+        timeout: 10
+      register: datastore_pgbackrest_bucket
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Check whether pgbackrest Garage access key exists
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/key?search=pgbackrest&showSecretKey=true'
+        method: GET
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        status_code: [200, 404]
+        timeout: 10
+      register: datastore_pgbackrest_key_lookup
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Create pgbackrest Garage access key via Admin API v1
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/key'
+        method: POST
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        body_format: json
+        body:
+          name: 'pgbackrest'
+        status_code: 200
+        timeout: 10
+      register: datastore_pgbackrest_key_created
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+        - datastore_pgbackrest_key_lookup.status == 404
+
+    - name: Store resolved pgbackrest Garage S3 credentials
+      no_log: true
+      run_once: true
+      ansible.builtin.set_fact:
+        datastore_pgbackrest_key_id: >-
+          {{
+            datastore_pgbackrest_key_created.json.accessKeyId
+            if (datastore_pgbackrest_key_lookup.status == 404)
+            else datastore_pgbackrest_key_lookup.json.accessKeyId
+          }}
+        datastore_pgbackrest_key_secret: >-
+          {{
+            datastore_pgbackrest_key_created.json.secretAccessKey
+            if (datastore_pgbackrest_key_lookup.status == 404)
+            else datastore_pgbackrest_key_lookup.json.secretAccessKey
+          }}
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Grant pgbackrest key read/write/owner on pgbackrest bucket
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/bucket/allow'
+        method: POST
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        body_format: json
+        body:
+          bucketId: '{{ datastore_pgbackrest_bucket.json.id }}'
+          accessKeyId: '{{ datastore_pgbackrest_key_id }}'
+          permissions:
+            read: true
+            write: true
+            owner: true
+        status_code: 200
+        timeout: 10
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Ensure pgbackrest is installed on primary
+      become: true
+      ansible.builtin.package:
+        name: pgbackrest
+        state: present
+      when: inventory_hostname == postgres_primary_host
+
+    - name: Ensure pgbackrest directories exist on primary
+      become: true
+      ansible.builtin.file:
+        path: '{{ item }}'
+        state: directory
+        owner: root
+        group: root
+        mode: '0750'
+      loop:
+        - /etc/pgbackrest
+        - /var/log/pgbackrest
+      when: inventory_hostname == postgres_primary_host
+
+    - name: Render /root/.pgpass for pgbackrest TCP connections on primary
+      become: true
+      no_log: true
+      ansible.builtin.copy:
+        dest: /root/.pgpass
+        owner: root
+        group: root
+        mode: '0600'
+        content: "127.0.0.1:{{ postgres_port }}:*:postgres:{{ vault_postgres_superuser_password }}\n"
+      when: inventory_hostname == postgres_primary_host
+
+    - name: Render pgbackrest.conf pointing at local Garage S3 on primary
+      become: true
+      no_log: true
+      ansible.builtin.template:
+        src: templates/pgbackrest/pgbackrest.conf.j2
+        dest: /etc/pgbackrest/pgbackrest.conf
+        owner: root
+        group: root
+        mode: '0600'
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_primary_host
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Install systemd service and timer units for pgbackrest backups
+      become: true
+      ansible.builtin.copy:
+        dest: '/etc/systemd/system/{{ item.name }}'
+        owner: root
+        group: root
+        mode: '0644'
+        content: '{{ item.content }}'
+      loop:
+        - name: pgbackrest-full.service
+          content: |
+            [Unit]
+            Description=pgBackRest full backup to Garage S3
+            After=network-online.target
+
+            [Service]
+            Type=oneshot
+            Environment=PGHOST=127.0.0.1
+            Environment=PGPASSFILE=/root/.pgpass
+            ExecStart=/usr/bin/pgbackrest --stanza=main --type=full backup
+        - name: pgbackrest-full.timer
+          content: |
+            [Unit]
+            Description=Weekly pgBackRest full backup to Garage S3
+
+            [Timer]
+            OnCalendar=Sun *-*-* 02:30:00
+            Persistent=true
+
+            [Install]
+            WantedBy=timers.target
+        - name: pgbackrest-diff.service
+          content: |
+            [Unit]
+            Description=pgBackRest differential backup to Garage S3
+            After=network-online.target
+
+            [Service]
+            Type=oneshot
+            Environment=PGHOST=127.0.0.1
+            Environment=PGPASSFILE=/root/.pgpass
+            ExecStart=/usr/bin/pgbackrest --stanza=main --type=diff backup
+        - name: pgbackrest-diff.timer
+          content: |
+            [Unit]
+            Description=Daily pgBackRest differential backup to Garage S3
+
+            [Timer]
+            OnCalendar=Mon..Sat *-*-* 03:00:00
+            Persistent=true
+
+            [Install]
+            WantedBy=timers.target
+      when: inventory_hostname == postgres_primary_host
+
+    - name: Enable and start pgbackrest backup timers on primary
+      become: true
+      ansible.builtin.systemd_service:
+        name: '{{ item }}'
+        enabled: true
+        state: started
+        daemon_reload: true
+      loop:
+        - pgbackrest-full.timer
+        - pgbackrest-diff.timer
+      when: inventory_hostname == postgres_primary_host
+
+  post_tasks:
+    - name: Verify cross-site Garage RPC connectivity from each data node
+      ansible.builtin.wait_for:
+        host: "{{ hostvars[item].ansible_host }}"
+        port: '{{ garage_rpc_port }}'
+        timeout: 10
+      loop: "{{ groups['data_servers'] }}"
+      tags:
+        - verify
+      when:
+        - not ansible_check_mode
+        - item != inventory_hostname
+
+    - name: Verify replica can reach primary PostgreSQL port across OVN-IC
+      ansible.builtin.wait_for:
+        host: "{{ hostvars[postgres_primary_host].ansible_host }}"
+        port: '{{ postgres_port }}'
+        timeout: 10
+      tags:
+        - verify
+      when:
+        - not ansible_check_mode
+        - inventory_hostname == postgres_replica_host

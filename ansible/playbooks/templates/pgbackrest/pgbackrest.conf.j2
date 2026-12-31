@@ -1,0 +1,28 @@
+# Managed by Ansible (datastore.yml). Zero manual edits.
+[global]
+repo1-type=s3
+repo1-s3-endpoint=127.0.0.1
+repo1-s3-port={{ garage_s3_port }}
+repo1-s3-uri-style=path
+repo1-s3-verify-tls=n
+repo1-s3-region={{ garage_s3_region }}
+repo1-s3-bucket=pgbackrest
+repo1-s3-key={{ datastore_pgbackrest_key_id }}
+repo1-s3-key-secret={{ datastore_pgbackrest_key_secret }}
+repo1-path=/pgbackrest
+repo1-retention-full=2
+repo1-retention-diff=7
+log-path=/var/log/pgbackrest
+log-level-console=info
+log-level-file=detail
+start-fast=y
+# Scheduled full/diff backups run from the host against containerized Postgres 19.
+# Enable continuous WAL archiving once pgbackrest is available inside the PG container
+# (or paired with pg_receivewal).
+archive-check=n
+archive-copy=n
+
+[main]
+pg1-path={{ postgres_data_dir }}/19/docker
+pg1-port={{ postgres_port }}
+pg1-user=postgres
