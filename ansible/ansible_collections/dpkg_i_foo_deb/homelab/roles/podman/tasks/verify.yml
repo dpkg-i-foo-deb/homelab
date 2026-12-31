@@ -164,3 +164,20 @@
     fail_msg: >-
       Expected Podman ImageCopyTmpDir inside GraphRoot on {{ inventory_hostname }}
       (GraphRoot='{{ podman_verify_graph_root }}', ImageCopyTmpDir='{{ podman_verify_copy_tmp_dir }}').
+
+- name: Stat Podman ImageCopyTmpDir directory
+  become: true
+  ansible.builtin.stat:
+    path: "{{ (podman_verify_store_dirs.stdout | trim).split('|')[1] }}"
+  register: podman_verify_copy_tmp_stat
+
+- name: Verify Podman ImageCopyTmpDir exists and is a directory owned by container user
+  ansible.builtin.assert:
+    that:
+      - podman_verify_copy_tmp_stat.stat.exists
+      - podman_verify_copy_tmp_stat.stat.isdir
+      - podman_verify_copy_tmp_stat.stat.pw_name == podman_auth_user
+    fail_msg: >-
+      Expected Podman ImageCopyTmpDir directory
+      '{{ (podman_verify_store_dirs.stdout | trim).split('|')[1] }}'
+      to exist and be owned by {{ podman_auth_user }} on {{ inventory_hostname }}.

@@ -31,3 +31,30 @@
     owner: "{{ podman_auth_user }}"
     group: "{{ podman_auth_user }}"
     mode: '0644'
+
+# Last-resort command: no native Ansible module inspects rootless Podman GraphRoot.
+- name: Read Podman GraphRoot for image copy temp directory
+  become: true
+  become_user: "{{ podman_auth_user }}"
+  ansible.builtin.command:
+    argv:
+      - podman
+      - info
+      - --format
+      - "{% raw %}{{ .Store.GraphRoot }}{% endraw %}"
+  register: podman_containers_conf_graph_root
+  changed_when: false
+  check_mode: false
+  when: podman_image_copy_tmp_dir == 'storage'
+
+- name: Ensure Podman image copy temp directory exists inside GraphRoot
+  become: true
+  ansible.builtin.file:
+    path: "{{ podman_containers_conf_graph_root.stdout | trim }}/tmp"
+    state: directory
+    owner: "{{ podman_auth_user }}"
+    group: "{{ podman_auth_user }}"
+    mode: '0700'
+  when:
+    - podman_image_copy_tmp_dir == 'storage'
+    - podman_containers_conf_graph_root.stdout | trim | length > 0
