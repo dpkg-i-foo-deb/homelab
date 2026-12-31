@@ -17,6 +17,9 @@ log-level-console=info
 log-level-file=detail
 start-fast=y
 # Scheduled full/diff backups run from the host against containerized Postgres 19.
+# pgBackRest >= 2.59.0 requires allow-root=y when running as root (needed to read
+# rootless Podman subuid-mapped PGDATA).
+allow-root=y
 # Enable continuous WAL archiving once pgbackrest is available inside the PG container
 # (or paired with pg_receivewal).
 archive-check=n

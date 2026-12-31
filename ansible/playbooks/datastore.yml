@@ -642,11 +642,44 @@
         - not ansible_check_mode
         - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
 
-    - name: Ensure pgbackrest is installed on primary
+    - name: Ensure /etc/apt/keyrings directory exists on primary
       become: true
-      ansible.builtin.package:
-        name: pgbackrest
+      ansible.builtin.file:
+        path: /etc/apt/keyrings
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+      when: inventory_hostname == postgres_primary_host
+
+    - name: Download official PostgreSQL PGDG APT signing key on primary
+      become: true
+      ansible.builtin.get_url:
+        url: https://www.postgresql.org/media/keys/ACCC4CF8.asc
+        dest: /etc/apt/keyrings/pgdg.asc
+        owner: root
+        group: root
+        mode: '0644'
+      when: inventory_hostname == postgres_primary_host
+
+    - name: Configure official PostgreSQL PGDG APT repository on primary
+      become: true
+      ansible.builtin.apt_repository:
+        repo: >-
+          deb [signed-by=/etc/apt/keyrings/pgdg.asc]
+          https://apt.postgresql.org/pub/repos/apt
+          {{ ansible_facts['distribution_release'] }}-pgdg main
+        filename: pgdg
         state: present
+        update_cache: true
+      when: inventory_hostname == postgres_primary_host
+
+    - name: Ensure pgbackrest (PG 19-capable >= 2.59) is installed from PGDG on primary
+      become: true
+      ansible.builtin.apt:
+        name: pgbackrest
+        state: latest
+        update_cache: false
       when: inventory_hostname == postgres_primary_host
 
     - name: Ensure pgbackrest directories exist on primary
