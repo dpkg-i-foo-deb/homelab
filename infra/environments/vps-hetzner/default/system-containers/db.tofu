@@ -106,7 +106,7 @@ resource "incus_instance" "de_fsn1_db_01" {
     properties = {
       path   = "/tmp"
       source = "tmpfs:"
-      size   = "64MiB"
+      size   = "128MiB"
     }
   }
 
@@ -116,7 +116,7 @@ resource "incus_instance" "de_fsn1_db_01" {
     properties = {
       path   = "/var/tmp"
       source = "tmpfs:"
-      size   = "32MiB"
+      size   = "512MiB"
     }
   }
 
