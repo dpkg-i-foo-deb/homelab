@@ -695,6 +695,26 @@
         - /var/log/pgbackrest
       when: inventory_hostname == postgres_primary_host
 
+    - name: Ensure /var/lib/postgresql/19 parent directory exists on primary
+      become: true
+      ansible.builtin.file:
+        path: /var/lib/postgresql/19
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+      when: inventory_hostname == postgres_primary_host
+
+    - name: Symlink /var/lib/postgresql/19/docker to PostgreSQL host data directory
+      become: true
+      ansible.builtin.file:
+        src: '{{ postgres_data_dir }}/19/docker'
+        dest: /var/lib/postgresql/19/docker
+        state: link
+        owner: root
+        group: root
+      when: inventory_hostname == postgres_primary_host
+
     - name: Render /root/.pgpass for pgbackrest TCP connections on primary
       become: true
       no_log: true
