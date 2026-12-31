@@ -84,6 +84,7 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
 - [ ] **Publish `caddy-bmc` to a public registry (break Caddy ↔ Zot chicken-and-egg)** — move custom Caddy bootstrap image to `ghcr.io` (or build locally on proxy nodes) so Caddy never depends on private Zot auth/availability.
 - [ ] **Migrate service configuration files from `/var` to XDG `~/.config`** — audit all playbooks storing config files under `/var/*` (e.g., `/var/zot`, `/var/blocky`, etc.) and migrate them to XDG-compliant `~/.config/<service>` directories (keeping mutable data/caches/blobs in appropriate data paths).
 - [ ] **Remove Last.fm configuration from Navidrome and request account removal** — drop Last.fm API credentials/integration from Navidrome (`co-axm1-media`) and request account deletion with Last.fm (now charges for API usage).
+- [ ] **Convert Navidrome music library from FLAC to OPUS** — build/run a safe, repeatable workflow (check existing `scripts/transcode_music.sh`) to transcode FLAC files to OPUS (preserving tags/artwork, verifying outputs before deleting originals) to save significant storage.
 
 ---
 

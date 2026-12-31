@@ -67,19 +67,44 @@ Why this beats putting DBs on `trusted`:
 | **`co-axm1-db-01`** | `2` / `60%` / `4 GiB` | `co-axm1-db-01-pg` (`20 GiB`), `co-axm1-db-01-garage` (`60 GiB`) on `virt-main` (LVM) + capped `tmpfs:` (`/tmp`, `/var/tmp`, `/var/log/journal`) | `co-axm1` drops from `36 GiB` → `32 GiB` free headroom |
 | **`de-fsn1-db-01`** | `1` / `50%` / `1 GiB` | `de-fsn1-db-01-pg` (`10 GiB`), `de-fsn1-db-01-garage` (`30 GiB`) on `virt-main` (`btrfs`) + capped `tmpfs:` | **Tight on `7.6 GiB` host!** During parallel migration total hits `8.00 GiB` limit (`~6.2 GiB` actual use); once Keycloak's Postgres moves off `de-fsn1-sec` (`1536` → `1024 MiB`), total settles near `7.50 GiB` (recommend upgrading Hetzner RAM later if more DBs/apps move) |
 
-## 6. Security & App Migration Strategy
+## 6. Security, XDG Config Layout, SQLite/S3 Policy & Complete Service Audit
 
+- **XDG `~/.config` requirement (mandatory for this and all future changes):** Service configuration files MUST live under `/home/{{ container_user }}/.config/<service>/` (e.g., `garage.toml` → `/home/bmc/.config/garage/garage.toml`), while mutable databases, metadata, and object blobs stay on dedicated `virt-main` data paths (`/var/garage`, `/var/postgres`). *(Existing `group_vars/data_servers.yml` currently sets `garage_config_dir: '/var/garage/config'` — flagged in `tasks.md` to migrate.)*
 - **Zero-reinstall, parallel rollout:** Both `db-01` containers come up alongside `de-fsn1-sec`'s existing Postgres.
 - **Per-app logical isolation:** One Postgres role + one database per app (never a shared superuser).
 - **TLS:** Enable TLS on Postgres (`ssl = on`) and internal Garage RPC uses Garage's native cluster `rpc_secret` (stored in Ansible Vault).
+- **S3 is NOT a POSIX filesystem:** **Never** mount Garage S3 via FUSE (`rclone mount`/`s3fs`) for live SQLite or PostgreSQL files — S3 lacks byte-range random writes, `fsync()`, and POSIX file locks, which guarantees write amplification and silent corruption. Use Garage S3 **only** over its native HTTP API for immutable blobs, observability blocks (Thanos), `pgBackRest` WAL/backups, and **Litestream** SQLite WAL streaming.
+- **Per-app DB compatibility gate (required for every future app):** Evaluate (1) native Postgres support without custom pinned extensions → shared PG 19; (2) SQLite-only → local file + `sqlite3 .backup`/Litestream to Garage S3; (3) extension-coupled or bootstrap/observability app → keep dedicated/local.
+
+### Complete Audit of Currently Deployed Homelab Services
+
+| Service | Host | Current DB / Storage | Shared PG 19 Fit? | Decision |
+|---|---|---|---|---|
+| **Keycloak** | `de-fsn1-sec` | PG 19 (`postgres_keycloak`) | **Yes** *(already PG 19)* | **Migrate → shared PG 19** (`de-fsn1-db-01`) |
+| **Vaultwarden** | `de-fsn1-sec` | SQLite (`vaultwarden`) | **Yes** (`DATABASE_URL`) | **Migrate → shared PG 19** *(critical secrets; gains PITR + replica)* |
+| **Woodpecker CI** | `co-axm1-ci` | SQLite (`woodpecker_data`) | **Yes** (`WOODPECKER_DATABASE_DRIVER`) | **Migrate → shared PG 19** *(optional follow-up)* |
+| **Headscale** | `de-fsn1-vpn` | SQLite (`headscale_data`) | **Yes** *(optional)* | **Keep SQLite + S3 backup/Litestream** *(single control plane)* |
+| **Immich** | `co-axm1-media` | **PG 14 + `vectorchord` + `pgvectors`** | **No** *(version/extension-coupled)* | **Option A: Keep dedicated** on `co-axm1-media` + `pg_dump` → Garage S3 |
+| **Navidrome** | `co-axm1-media` | SQLite (`navidrome_config`) | **No** *(SQLite-only)* | **Keep SQLite + backup/Litestream → Garage S3** |
+| **TriliumNext** | `de-fsn1-km` | SQLite (`trilium_data`) | **No** *(SQLite-only)* | **Keep SQLite + backup/Litestream → Garage S3** |
+| **Termix** | `de-fsn1-remote` | SQLite (`termix_data`) | **No** *(app-local state)* | **Keep SQLite + backup/Litestream → Garage S3** |
+| **Gatus** | `co-axm1-mon`, `de-fsn1-mon` | SQLite (`gatus_data`) | **No** *(avoid circular outage)* | **Keep local SQLite** |
+| **qBittorrent** | `torrent` | File config (`qbittorrent_data`) | **No** | **Keep local** |
+| **Zot** | `*-reg` | Local FS + BoltDB | **No** *(active-active sync)* | **Keep local** (already HA) |
+| **Blocky DNS** | `dns-*` | Stateless + cache | **No** *(must stay independent)* | **Keep local** |
+| **Caddy** | `*-proxy` | Local certs / config | **No** *(bootstrap)* | **Keep local** |
+| **code-server** | `co-axm1-code` | Workspace volume | **No** | **Keep local** |
+
 - **Migration order (separate follow-up changes):**
-  1. Garage buckets for `pgBackRest`, **Thanos/observability**, and **Zot/backups**.
+  1. Garage buckets for `pgBackRest`, **Thanos/observability**, and app backups (Litestream / `pg_dump`).
   2. Keycloak (`de-fsn1-sec` → `de-fsn1-db-01`, reclaiming ~`512 MiB` on `de-fsn1-sec`).
-  3. Vaultwarden / TriliumNext (optional SQLite → Postgres evaluation).
-  4. Immich (keep latency-sensitive ML/DB on `co-axm1` or evaluate carefully against CO ↔ DE RTT).
+  3. Vaultwarden (and optionally Woodpecker CI) → shared PG 19.
+  4. Scheduled SQLite backups/Litestream → Garage S3 for Navidrome, TriliumNext, Termix, Headscale, and `pg_dump` → Garage S3 for Immich's dedicated Postgres.
 
 ## 7. Decisions & Remaining Open Question
 
 1. **Naming (resolved):** Confirmed **`co-axm1-db-01`** (`10.0.3.10`) and **`de-fsn1-db-01`** (`10.0.250.10`).
 2. **Storage pool (resolved):** Use **`virt-main`** on both sites (no unused raw disks exist on either hypervisor).
-3. **3rd witness timing (open):** Plan **Phase 1** (2-site Postgres primary/async-replica + Garage `rf=2`) first, or budget a tiny 3rd witness VPS up front for immediate Patroni + Garage `rf=3`?
+3. **Immich DB (resolved):** **Option A** — keep `immich_postgres` dedicated/app-coupled on `co-axm1-media` with backups to Garage S3.
+4. **XDG config placement (resolved):** Config files in `/home/{{ container_user }}/.config/<service>/` for this change and all future changes.
+5. **3rd witness timing (open):** Plan **Phase 1** (2-site Postgres primary/async-replica + Garage `rf=2`) first, or budget a tiny 3rd witness VPS up front for immediate Patroni + Garage `rf=3`?

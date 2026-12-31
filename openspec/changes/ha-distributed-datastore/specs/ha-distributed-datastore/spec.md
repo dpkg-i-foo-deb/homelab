@@ -24,3 +24,17 @@ Phase 1 (2 sites only) SHALL NOT enable automatic database failover without a 3r
 #### Scenario: Parallel rollout preserves existing databases and secrets
 - **WHEN** the `data` tier is deployed in Phase 1
 - **THEN** existing databases (`de-fsn1-sec` Postgres, `co-axm1-media` Immich) remain untouched until per-app follow-up migration changes, and zero plaintext credentials exist in Git
+
+### Requirement: Per-app database placement policy and no S3-FUSE live databases
+Every current and future homelab application SHALL be evaluated before onboarding against three categories: (1) standard relational apps supporting PostgreSQL (Keycloak, Vaultwarden, Woodpecker) target the shared PostgreSQL 19 `data` tier; (2) SQLite-only or single-node apps (Navidrome, TriliumNext, Termix, Headscale) keep SQLite local and back up/stream WAL to Garage S3 via `sqlite3 .backup` or Litestream; (3) extension-coupled or version-pinned databases (e.g., Immich's PG 14 + `vectorchord`/`pgvectors`) and bootstrap/observability services (DNS, Caddy, Zot, Gatus) remain dedicated/local (with `pg_dump` backups to Garage S3 where stateful). Live databases MUST NEVER be placed on S3 FUSE mounts.
+
+#### Scenario: Immich remains dedicated and app-coupled (Option A)
+- **WHEN** the shared PostgreSQL 19 cluster is deployed on `de-fsn1-db-01` and `co-axm1-db-01`
+- **THEN** `immich_postgres` remains a dedicated container on `co-axm1-media` decoupled from shared PG 19 upgrades, targeting Garage S3 only for scheduled `pg_dump` backups
+
+### Requirement: XDG-compliant service configuration placement
+Service configuration files for this change and all future changes SHALL be stored under `/home/{{ container_user }}/.config/<service>/` (not `/var/<service>/config`), while mutable databases, metadata, and object blobs remain on dedicated `virt-main` data volumes.
+
+#### Scenario: Garage configuration lives under XDG ~/.config
+- **WHEN** `datastore.yml` configures Garage on `data_servers`
+- **THEN** `garage.toml` is rendered at `/home/{{ container_user }}/.config/garage/garage.toml` (`0600`) and mounted read-only into the Garage Quadlet container while `/var/garage/data` and `/var/garage/meta` stay on the `virt-main` volume

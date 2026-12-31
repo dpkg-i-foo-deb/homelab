@@ -19,6 +19,7 @@
 ## 2. Garage S3 Deployment (Podman Quadlet)
 
 - [x] 2.1 Create `ansible/playbooks/datastore.yml` + `group_vars/data_servers.yml` + `templates/garage/garage.toml.j2` deploying Garage as a Podman Quadlet (`no_log: true`, Vaulted `rpc_secret`/tokens, strict `0600`/`0700` perms, health/port checks).
+- [ ] 2.1b Update `garage_config_dir` in `ansible/inventory/production/group_vars/data_servers.yml` from `/var/garage/config` → `/home/{{ container_user }}/.config/garage` (XDG compliance; code edit deferred to `/openspec-apply-change`).
 - [ ] 2.2 Bootstrap Garage cluster layout across `co-axm1` and `de-fsn1` (`rf=2`), verify cross-site S3 put/get/delete, and create initial scoped buckets (`pgbackrest`, `observability`).
 
 ## 3. PostgreSQL 19 + pgBackRest Deployment (Podman Quadlet)
@@ -36,5 +37,8 @@
 ## 5. Follow-Up Changes (Out of Scope Here)
 
 - Migrate Keycloak Postgres from `de-fsn1-sec` → `de-fsn1-db-01` and lower `de-fsn1-sec` RAM to `1024 MiB`.
+- Evaluate migrating Vaultwarden (and optionally Woodpecker CI) onto shared PostgreSQL 19.
+- Keep Immich on its dedicated PG 14 + `vectorchord`/`pgvectors` container (Option A) and add scheduled `pg_dump` backups → Garage S3 (+ Quadlet dependency ordering).
+- Add scheduled `sqlite3 .backup` or **Litestream** WAL streaming → Garage S3 for SQLite-local apps (Navidrome, TriliumNext, Termix, Headscale).
 - Deploy **Prometheus + Thanos + OpenTelemetry Collector + Perses** backed by Garage S3.
 - Add optional 3rd witness VPS for **Patroni + etcd** automatic Postgres failover and Garage `rf=3`.
