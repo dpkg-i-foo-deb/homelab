@@ -6,6 +6,8 @@ Hybrid Infrastructure-as-Code homelab split across two independent **Incus** sit
 - **`de-fsn1`** (`vps-hetzner`, Falkenstein, Germany — cloud) — public-facing ingress, identity/secrets, remote access, VPN control plane, and knowledge management.
 
 > **Navigation:** [AGENTS.md](AGENTS.md) · [Roadmap](openspec/ROADMAP.md) · [Living Specs](openspec/specs/) · [OpenSpec Archive](openspec/changes/archive/) · [License](LICENSE)
+>
+> **Zero-drift IaC:** This repository is the single source of truth for all infrastructure, service, and cluster configuration (OpenTofu + Ansible); manual commands are reserved strictly for running playbooks, applying OpenTofu, and troubleshooting.
 
 ---
 
