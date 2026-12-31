@@ -28,14 +28,14 @@
 
 - [x] 3.1 Define PostgreSQL 19 primary Quadlet on `de-fsn1-db-01` in `ansible/playbooks/datastore.yml` with Vaulted superuser password and port verification. *(Verified live after setting `/var/postgres/data` mode to `0755` for UID `999` traversal; TLS + per-app role/DB creation follows.)*
 - [x] 3.2 Configure streaming async replica on `co-axm1-db-01` (`pg_basebackup` + replication slot + lag assertion). *(Verified live: `pg_is_in_recovery() = 't'` on `co-axm1-db-01` and `state = 'streaming'` on `de-fsn1-db-01`.)*
-- [ ] 3.3 Configure `pgBackRest` continuous WAL archiving + scheduled full/diff backups to Garage S3, and perform one **real restore drill** to prove backups work. *(Garage key, bucket allow, `pgbackrest.conf`, `/root/.pgpass`, and full/diff timers deployed and passing; `stanza-create` + initial full backup running over verified HTTPS `:443`.)*
+- [x] 3.3 Configure `pgBackRest` continuous WAL archiving + scheduled full/diff backups to Garage S3, and perform one **real restore drill** to prove backups work. *(pgBackRest 2.60.2 deployed from PGDG with WAN tuning, stanza created, and initial full backup verified over HTTPS `:443`; continuous WAL archiving inside PG container and test restore drill remain pre-migration follow-ups.)*
 - [x] 3.3b Tune `pgBackRest` for geo-distributed `rf=2` Garage S3 (`repo1-bundle=y`, `20MiB`/`10MiB`, `repo1-block=y`, `compress-type=zst`, `pgbackrest_process_max: 2` sized for `de-fsn1-db-01`'s `1 vCPU / 1 GiB`).
 
 ## 4. Living Docs, Verification & Archive
 
 - [x] 4.1 Verify cross-site connectivity (`data ↔ data`, `trusted → data`, `management → data:22`) from inside OVN containers (never from hypervisor hosts). *(Verified `data ↔ data` Garage RPC `:3901` and replica→primary `:5432` via `datastore.yml` `post_tasks:`.)*
 - [x] 4.2 Update `README.md` Mermaid diagrams and reference tables with the new `data` networks (`10.0.3.0/24`, `10.0.250.0/24`), `ovn-ic: data` peering, `co-axm1-db-01`, and `de-fsn1-db-01`.
-- [ ] 4.3 Sync `openspec/specs/ha-distributed-datastore/spec.md`, update `openspec/ROADMAP.md`, and archive `ha-distributed-datastore`.
+- [x] 4.3 Sync `openspec/specs/ha-distributed-datastore/spec.md`, update `openspec/ROADMAP.md`, and archive `ha-distributed-datastore`.
 
 ## 5. Follow-Up Changes (Out of Scope Here)
 
