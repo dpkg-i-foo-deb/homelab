@@ -102,6 +102,169 @@
             POSTGRES_PASSWORD: '{{ vault_postgres_superuser_password }}'
       when: inventory_hostname == postgres_primary_host
 
+    - name: Read local Garage node status via Admin API v1
+      no_log: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/status'
+        method: GET
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        status_code: 200
+        timeout: 10
+      register: datastore_garage_status
+      when: not ansible_check_mode
+
+    - name: Build Garage cluster peer address list
+      run_once: true
+      ansible.builtin.set_fact:
+        datastore_garage_peers: >-
+          {{
+            (datastore_garage_peers | default([])) + [
+              hostvars[item].datastore_garage_status.json.node
+              ~ '@'
+              ~ hostvars[item].ansible_host
+              ~ ':'
+              ~ (garage_rpc_port | string)
+            ]
+          }}
+      loop: "{{ groups['data_servers'] }}"
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Connect all Garage cluster peers via Admin API v1
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/connect'
+        method: POST
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        body_format: json
+        body: '{{ datastore_garage_peers }}'
+        status_code: 200
+        timeout: 15
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Read current Garage cluster layout via Admin API v1
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/layout'
+        method: GET
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        status_code: 200
+        timeout: 10
+      register: datastore_garage_layout
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Initialize Garage layout diff list
+      run_once: true
+      ansible.builtin.set_fact:
+        datastore_garage_layout_changes: []
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Compute desired Garage layout role changes
+      run_once: true
+      vars:
+        nid: '{{ hostvars[item].datastore_garage_status.json.node }}'
+        matches: "{{ (datastore_garage_layout.json.roles | default([])) | selectattr('id', 'equalto', nid) | list }}"
+        existing: "{{ matches[0] if (matches | length > 0) else {} }}"
+      ansible.builtin.set_fact:
+        datastore_garage_layout_changes: >-
+          {{
+            datastore_garage_layout_changes + [{
+              'id': nid,
+              'zone': hostvars[item].garage_zone,
+              'capacity': hostvars[item].garage_capacity_bytes | int,
+              'tags': []
+            }]
+          }}
+      loop: "{{ groups['data_servers'] }}"
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+        - >-
+          (existing.get('zone') != hostvars[item].garage_zone)
+          or ((existing.get('capacity') | int(-1)) != (hostvars[item].garage_capacity_bytes | int))
+
+    - name: Stage desired Garage cluster layout changes via Admin API v1
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/layout'
+        method: POST
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        body_format: json
+        body: '{{ datastore_garage_layout_changes }}'
+        status_code: 200
+        timeout: 15
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+        - datastore_garage_layout_changes | length > 0
+
+    - name: Apply staged Garage cluster layout via Admin API v1
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/layout/apply'
+        method: POST
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        body_format: json
+        body:
+          version: '{{ (datastore_garage_layout.json.version | int) + 1 }}'
+        status_code: 200
+        timeout: 15
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+        - datastore_garage_layout_changes | length > 0
+
+    - name: Check existing Garage buckets via Admin API v1
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/bucket?globalAlias={{ item }}'
+        method: GET
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        status_code: [200, 404]
+        timeout: 10
+      loop: '{{ garage_buckets }}'
+      register: datastore_garage_bucket_checks
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+
+    - name: Create missing Garage buckets via Admin API v1
+      no_log: true
+      run_once: true
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/bucket'
+        method: POST
+        headers:
+          Authorization: 'Bearer {{ vault_garage_admin_token }}'
+        body_format: json
+        body:
+          globalAlias: '{{ item.item }}'
+        status_code: 200
+        timeout: 10
+      loop: '{{ datastore_garage_bucket_checks.results }}'
+      when:
+        - not ansible_check_mode
+        - (groups['data_servers'] | difference(ansible_play_hosts_all) | length) == 0
+        - item.status == 404
+
     - name: Verify Garage admin health endpoint responds locally
       ansible.builtin.uri:
         url: 'http://127.0.0.1:{{ garage_admin_port }}/health'

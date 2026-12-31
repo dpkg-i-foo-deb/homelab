@@ -8,6 +8,9 @@ garage_admin_port: 3903
 garage_data_dir: '/var/garage/data'
 garage_meta_dir: '/var/garage/meta'
 garage_config_dir: '/home/{{ container_user }}/.config/garage'
+garage_buckets:
+  - 'pgbackrest'
+  - 'observability'
 
 postgres_image: '{{ registry_host }}.{{ internet_host }}/dockerhub/library/postgres:19'
 postgres_port: 5432
