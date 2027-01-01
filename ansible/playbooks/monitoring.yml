@@ -697,6 +697,22 @@
       delay: 5
       until: _perses_health.status == 200
 
+    - name: Read provisioned Perses global datasources
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ perses_port }}/api/v1/globaldatasources'
+        status_code: [200]
+      register: _perses_global_datasources
+
+    - name: Ensure Perses homelab-metrics global datasource is provisioned
+      ansible.builtin.assert:
+        that:
+          - >-
+            'homelab-metrics' in
+            (_perses_global_datasources.json | map(attribute='metadata.name') | list)
+        fail_msg: >-
+          Perses on {{ inventory_hostname }} does not have global datasource 'homelab-metrics'
+          loaded (got: {{ _perses_global_datasources.json | map(attribute='metadata.name') | list }}).
+
     - name: Assert Gatus health endpoint responds 200
       ansible.builtin.uri:
         url: 'http://127.0.0.1:{{ gatus_port }}/health'
