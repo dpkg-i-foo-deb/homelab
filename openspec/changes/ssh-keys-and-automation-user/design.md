@@ -34,9 +34,11 @@ Currently:
 
 ## Parallel Migration Sequence (Zero Lockout)
 
-1. **Prerequisites (operator generates keys off-repo):**
-   - Generate new personal `admin` keypair (separate from GitHub) and provide `admin.pub`.
-   - Generate new `bastion` keypair on `co-axm1-bastion` and provide `bastion.pub`.
+1. **Prerequisites (operator generates and validates each key off-repo):**
+   - Generate new personal `admin` keypair (`~/.ssh/homelab_admin`, separate from GitHub), verify fingerprint with `ssh-keygen -lf`, and commit **only** `admin.pub` to `ansible/playbooks/files/ssh/admin.pub`.
+   - Generate new `bastion` keypair on `co-axm1-bastion` (`~/.ssh/homelab_bastion`), verify fingerprint with `ssh-keygen -lf`, and commit **only** `bastion.pub` to `ansible/playbooks/files/ssh/bastion.pub`.
+   - Validate the reused `ansible/playbooks/files/woodpecker/woodpecker-deploy-key.pub` fingerprint matches Woodpecker CI secret `SSH_PRIVATE_KEY`.
+   - Note that `remote_access` is generated idempotently on `de-fsn1-remote` when `feat/termix-dynamic-hosts-config` resumes.
    - Confirm direct out-of-band hypervisor console/rescue access is available on `co-axm1-hv-01` and `de-fsn1-hv-01`.
 2. **Phase 1 — Additive rollout (`exclusive: false`):**
    - Commit `admin.pub` and `bastion.pub` to `ansible/playbooks/files/ssh/`.
