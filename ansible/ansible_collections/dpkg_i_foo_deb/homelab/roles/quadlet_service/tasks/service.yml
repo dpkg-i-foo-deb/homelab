@@ -8,11 +8,23 @@
     name: "{{ quadlet_service_definition.name }}"
     scope: user
 
-- name: Assert that {{ quadlet_service_definition.name }} service is running
+- name: Read status for {{ quadlet_service_definition.name }} service
   become: true
   become_user: "{{ quadlet_service_definition.user }}"
   ansible.builtin.systemd_service:
     name: "{{ quadlet_service_definition.name }}"
     scope: user
   register: service_status
-  failed_when: service_status.status.ActiveState != "active"
+  retries: 5
+  delay: 2
+  until: service_status.status.ActiveState == "active"
+
+- name: Ensure {{ quadlet_service_definition.name }} service is active
+  ansible.builtin.assert:
+    that:
+      - service_status.status.ActiveState == "active"
+    fail_msg: >-
+      User service {{ quadlet_service_definition.name }}.service on {{ inventory_hostname }}
+      is not active (ActiveState={{ service_status.status.ActiveState | default('unknown') }},
+      SubState={{ service_status.status.SubState | default('unknown') }},
+      Result={{ service_status.status.Result | default('unknown') }}).

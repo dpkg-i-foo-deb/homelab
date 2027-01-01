@@ -444,6 +444,42 @@
             - src: '{{ monitoring_config_base }}/otelcol/config.yml'
               dest: '/etc/otelcol/config.yml:ro,z'
 
+    # Last-resort command: no native Ansible module generates a 32-byte random hex key idempotently on disk.
+    - name: Ensure Perses encryption key file is generated when missing
+      become: true
+      no_log: true
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - rand
+          - -hex
+          - '32'
+        creates: '{{ monitoring_config_base }}/perses/encryption_key'
+      register: _perses_generated_key
+      when: perses_encryption_key is not defined
+
+    - name: Ensure Perses encryption key file is written with 0600 permissions
+      become: true
+      no_log: true
+      ansible.builtin.copy:
+        content: '{{ _perses_generated_key.stdout | trim }}'
+        dest: '{{ monitoring_config_base }}/perses/encryption_key'
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0600'
+      when:
+        - perses_encryption_key is not defined
+        - _perses_generated_key is changed
+
+    - name: Ensure existing Perses encryption key file retains 0600 permissions
+      become: true
+      ansible.builtin.file:
+        path: '{{ monitoring_config_base }}/perses/encryption_key'
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0600'
+      when: perses_encryption_key is not defined
+
     - name: Render Perses configuration
       become: true
       no_log: true
@@ -502,9 +538,11 @@
           command:
             - '--config=/etc/perses/config.yml'
             - '--web.listen-address=0.0.0.0:{{ perses_port }}'
-          file_mounts:
-            - src: '{{ monitoring_config_base }}/perses/config.yml'
-              dest: '/etc/perses/config.yml:ro,z'
+          file_mounts: >-
+            {{
+              [{'src': monitoring_config_base ~ '/perses/config.yml', 'dest': '/etc/perses/config.yml:ro,z'}]
+              + ([] if perses_encryption_key is defined else [{'src': monitoring_config_base ~ '/perses/encryption_key', 'dest': '/etc/perses/encryption_key:ro,z'}])
+            }}
           dir_mounts:
             - src: '{{ monitoring_config_base }}/perses/provisioning'
               dest: '/etc/perses/provisioning:ro,z'
