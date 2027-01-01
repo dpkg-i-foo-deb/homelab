@@ -40,12 +40,20 @@ Termix's Hosts Config plugin forbids reading files from `/app/data`. We store bo
 - `authType`: `key`, `key: { file: /config/remote_access_ed25519 }`.
 - `strict: true`, `owner: "Mateo Estrada Ramírez"`.
 
-### 4. SSH Key Audit (Why `exclusive: true` Is Deferred)
+### 4. SSH Key Audit & Target Key-to-User Matrix (Why `exclusive: true` Is Deferred)
+**Currently declared in repo / IaC:**
 - `ssh_public_key` (OpenTofu `.tfvars` on `bastion`, not in repo) → pushed via `cloud-init/generic.yml.tftpl` to `bmc` and `ansible` on system containers.
 - `ssh_automation_key` (OpenTofu `.tfvars` on `bastion`, not in repo) → pushed via `cloud-init/generic.yml.tftpl` to `bmc` and `ansible` on system containers.
-- `ansible/playbooks/files/woodpecker/woodpecker-deploy-key.pub` → pushed via `ansible/playbooks/base.yml` to `ansible` on all 22 hosts (`exclusive: false`).
+- `ansible/playbooks/files/woodpecker/woodpecker-deploy-key.pub` → pushed via `ansible/playbooks/base.yml` to `ansible` on all 22 hosts (`exclusive: false`). Used by all 9 `.woodpecker/*.yaml`/`.yml` pipelines via CI secret `SSH_PRIVATE_KEY` (written to `~/.ssh/id_rsa`).
 - `remote_access_ed25519.pub` → generated on `de-fsn1-remote` (`remote.yml`) and pushed via `ansible/playbooks/base.yml` (`tags: [ssh-keys]`) to `bmc` only on all 22 hosts (`exclusive: false`).
-- Hypervisors (`co-axm1-hv-01`, `de-fsn1-hv-01`) are not provisioned via `cloud-init/generic.yml.tftpl`, so their existing `authorized_keys` are not yet declared in IaC. Enforcing `exclusive: true` before declaring all of these keys in Ansible would lock out personal SSH, automation, and hypervisor access.
+- Hypervisors (`co-axm1-hv-01`, `de-fsn1-hv-01`) are not provisioned via `cloud-init/generic.yml.tftpl`, so their existing `authorized_keys` are not yet declared in IaC.
+
+**Target least-privilege separation (before enabling `exclusive: true` in `base.yml`):**
+- **Personal admin key** (separate from GitHub!) → `bmc` (and `ansible`/`root` only if explicitly desired; `PermitRootLogin no` is already set in `99-homelab.conf`).
+- **Bastion Ansible key** (dedicated to `bastion` automation) → `ansible` **only**.
+- **Woodpecker CI/CD key** (keep separate from bastion so either can be rotated independently!) → `ansible` **only**.
+- **Remote-access key** (`remote_access_ed25519`, Termix) → `bmc` **only**.
+- **Prune `exclusive: true`** in `base.yml` **only after** all four `.pub` keys are committed/declared in `ansible/playbooks/files/ssh/` (public keys are safe to commit!) and verified live on hypervisors and containers.
 
 ## Risks / Trade-offs
 
