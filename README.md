@@ -121,7 +121,7 @@ flowchart LR
 
 ## 2. Ingress & Split-Horizon DNS Flow
 
-External and home LAN traffic enters exclusively through chained native `incus_network_forward` resources (zero custom `nftables` rules). All public Cloudflare DNS records are strictly **DNS-only** (grey cloud; Caddy with OWASP Coraza WAF is the sole reverse proxy). Blocky DNS uses literal-IP DoH upstreams and serves split-horizon answers for `co-axm1` services so LAN/VPN clients hit Caddy via `192.168.8.10` while internal OVN containers reach `10.0.5.10` directly (serving `registry.baremetalcloud.org` and `s3.baremetalcloud.org` over canonical HTTPS `:443` with local-first failover).
+External and home LAN traffic enters exclusively through chained native `incus_network_forward` resources (zero custom `nftables` rules). All public Cloudflare DNS records are strictly **DNS-only** (grey cloud; Caddy with OWASP Coraza WAF is the sole reverse proxy). Blocky DNS uses literal-IP DoH upstreams and serves split-horizon answers for `co-axm1` services so LAN/VPN clients hit Caddy via `192.168.8.10` while internal OVN containers reach `10.0.5.10` directly (serving `registry.baremetalcloud.org`, `s3.baremetalcloud.org`, `metrics.baremetalcloud.org` [Perses + native Keycloak OIDC], and `status.baremetalcloud.org` [Gatus] over canonical HTTPS `:443` with local-first failover).
 
 ```mermaid
 flowchart LR
@@ -301,10 +301,10 @@ flowchart LR
 | `co-axm1` | `co-axm1-db-01` | `data` | `10.0.3.10` | Garage S3 (`rf=2`), PostgreSQL 19 async replica |
 | `co-axm1` | `torrent` *(not in `hosts.yaml`)* | `torrent` | `10.0.4.10` | qBittorrent (`ansible/playbooks/torrent.yml`) |
 | `co-axm1` | `co-axm1-proxy` | `dmz` | `10.0.5.10` | Caddy (`home-server`, `:9180/metrics`) |
-| `co-axm1` | `co-axm1-mon` | `monitoring` | `10.0.7.10` | Perses (`:3000`), Gatus (`:8080`), Prometheus (`:9090`), Thanos (`sidecar`/`query`/`store`/`compact`), VictoriaLogs (`:9428`), OTel Collector, Alertmanager |
+| `co-axm1` | `co-axm1-mon` | `monitoring` | `10.0.7.10` | Perses (`:3000`, Keycloak OIDC), Gatus (`:8080`), Prometheus (`:9090`), Thanos (`sidecar`/`query`/`store`/`compact`), VictoriaLogs (`:9428`), OTel Collector, Alertmanager |
 | `de-fsn1` | `de-fsn1-db-01` | `data` | `10.0.250.10` | Garage S3 (`rf=2`), PostgreSQL 19 primary, `pgBackRest` (`s3.baremetalcloud.org`, Sun full / Mon–Sat diff) |
 | `de-fsn1` | `de-fsn1-remote` | `management` | `10.0.251.10` | Termix |
-| `de-fsn1` | `de-fsn1-mon` | `monitoring` | `10.0.255.10` | Perses (`:3000`), Gatus (`:8080`), Prometheus (`:9090`), Thanos Sidecar, OTel Collector (forwarder) |
+| `de-fsn1` | `de-fsn1-mon` | `monitoring` | `10.0.255.10` | Perses (`:3000`, Keycloak OIDC), Gatus (`:8080`), Prometheus (`:9090`), Thanos Sidecar, OTel Collector (forwarder) |
 | `de-fsn1` | `de-fsn1-proxy` | `dmz` | `10.0.253.10` | Caddy (`vps`, `:9180/metrics`) |
 | `de-fsn1` | `de-fsn1-dns-lab` *(Incus: `dns-hetzner`)* | `trusted` | `10.0.254.5` | Blocky DNS (OVN → `10.0.253.10`, enforced on `dmz`/`management`/`trusted`) |
 | `de-fsn1` | `de-fsn1-sec` | `trusted` | `10.0.254.10` | Vaultwarden, Keycloak, PostgreSQL |
