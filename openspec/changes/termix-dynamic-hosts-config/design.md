@@ -36,9 +36,16 @@ Termix's Hosts Config plugin forbids reading files from `/app/data`. We store bo
 - `id` and `name`: exact Ansible inventory hostname (`co-axm1-db-01`, `de-fsn1-remote`, etc.).
 - `ip`: `host.containers.internal` when `host == inventory_hostname` (`de-fsn1-remote`); otherwise `hostvars[host].ansible_host`.
 - `port`: `22` everywhere.
-- `username`: `hostvars[host].container_user | default('bmc')`.
+- `username`: `bmc` (explicitly pinned everywhere; `remote_access_ed25519` is authorized **only** for `bmc`, never `ansible` or `root`).
 - `authType`: `key`, `key: { file: /config/remote_access_ed25519 }`.
 - `strict: true`, `owner: "Mateo Estrada Ramírez"`.
+
+### 4. SSH Key Audit (Why `exclusive: true` Is Deferred)
+- `ssh_public_key` (OpenTofu `.tfvars` on `bastion`, not in repo) → pushed via `cloud-init/generic.yml.tftpl` to `bmc` and `ansible` on system containers.
+- `ssh_automation_key` (OpenTofu `.tfvars` on `bastion`, not in repo) → pushed via `cloud-init/generic.yml.tftpl` to `bmc` and `ansible` on system containers.
+- `ansible/playbooks/files/woodpecker/woodpecker-deploy-key.pub` → pushed via `ansible/playbooks/base.yml` to `ansible` on all 22 hosts (`exclusive: false`).
+- `remote_access_ed25519.pub` → generated on `de-fsn1-remote` and pushed via `ansible/playbooks/remote.yml` to `bmc` only on all 22 hosts (`exclusive: false`).
+- Hypervisors (`co-axm1-hv-01`, `de-fsn1-hv-01`) are not provisioned via `cloud-init/generic.yml.tftpl`, so their existing `authorized_keys` are not yet declared in IaC. Enforcing `exclusive: true` before declaring all of these keys in Ansible would lock out personal SSH, automation, and hypervisor access.
 
 ## Risks / Trade-offs
 

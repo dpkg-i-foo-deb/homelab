@@ -21,6 +21,7 @@ Termix SHALL authenticate to managed hosts using a dedicated Ed25519 keypair (`r
 - **AND** `/home/bmc/.config/termix/remote_access_ed25519` has mode `0600` owned by `bmc:bmc`
 - **AND** every host entry in `hosts.yaml` specifies `authType: key` and `key: { file: /config/remote_access_ed25519 }`
 
-#### Scenario: Public key authorized fleet-wide
+#### Scenario: Public key authorized fleet-wide (bmc only)
 - **WHEN** the fleet authorization play executes across `hosts: all`
-- **THEN** the generated `remote_access_ed25519.pub` key is present in `authorized_keys` for `container_user | default('bmc')` on all 22 managed hosts without removing existing authorized keys
+- **THEN** the generated `remote_access_ed25519.pub` key is present in `authorized_keys` **only for `bmc`** on all 22 managed hosts (never `ansible` or `root`)
+- **AND** existing authorized keys are preserved (`exclusive: false`) until OpenTofu/hypervisor keys are declared in Ansible

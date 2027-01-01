@@ -45,7 +45,7 @@ hosts:
     connectionType: ssh
     ip: {{ 'host.containers.internal' if host == inventory_hostname else hostvars[host].ansible_host }}
     port: 22
-    username: {{ hostvars[host].container_user | default('bmc') }}
+    username: bmc
     folder: "{{ ns.site }} / {{ ns.group }}"
     authType: key
     key:
