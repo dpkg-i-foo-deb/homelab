@@ -5,7 +5,7 @@
 - [ ] Declare a hard `10 GiB` quota on the Garage `observability` bucket via Admin API v1 (`PUT /v1/bucket?id=<id>` with `quotas.maxSize`) and assert it in verification.
 - [ ] Grow `co-axm1-mon-metrics` (`10 → 40 GiB`) and `co-axm1-mon-logs` (`10 → 100 GiB`) in `infra/environments/cube-server/system-containers/monitoring.tofu` after confirming free space in `virt-main` on `co-axm1-hv-01`.
 - [ ] Audit `de-fsn1` memory budget with `python3 scripts/audit_tofu_limits.py` (currently `8.00 GiB` on `7.6 GiB` physical RAM); confirm `de-fsn1-mon` (`768 MiB`) fits the lean per-site stack (`Gatus`, `Perses`, `Prometheus`, `Thanos Sidecar`, `OTel Collector`) without adding heavy log/TSDB storage.
-- [ ] Verify all chosen images (`perses`, `prometheus`, `thanos`, `victoria-logs`, `opentelemetry-collector-contrib`, `alertmanager`, `gatus`) are available via `registry.baremetalcloud.org` or `quay.io` / `ghcr.io` (no Docker Hub dependency).
+- [ ] Verify all chosen images (`perses`, `prometheus`, `thanos`, `victoria-logs`, `opentelemetry-collector-contrib`, `alertmanager`, `gatus`) are available via `registry.baremetalcloud.org` or `quay.io` / `ghcr.io` (no Docker Hub dependency) — **known blocker:** `registry.baremetalcloud.org/quay/thanos/thanos:latest` failed (`repository name not known to registry`); pin explicit version tag(s) and verify every image tag pulls cleanly.
 
 ## 2. XDG Migration & Legacy Cleanup (`monitoring.yml`)
 - [ ] Migrate `gatus` config directory from `/var/gatus/` to `/home/{{ container_user }}/.config/gatus/` and remove stale `/var/gatus/` references.

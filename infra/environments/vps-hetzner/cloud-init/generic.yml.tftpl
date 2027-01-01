@@ -29,6 +29,7 @@ ssh_pwauth: false
 packages:
   - podman
   - openssh-server
+  - openssh-sftp-server
   - acl
   - curl
   - traceroute
@@ -47,6 +48,7 @@ write_files:
       UsePAM yes
       X11Forwarding no
       PrintMotd no
+      Subsystem sftp /usr/lib/openssh/sftp-server
   # /var/log/journal is mounted on tmpfs (zero NVMe writes); Storage=persistent
   # enables native SplitMode=uid (user-<uid>.journal) for non-root journalctl --user.
   - path: /etc/systemd/journald.conf.d/10-homelab.conf

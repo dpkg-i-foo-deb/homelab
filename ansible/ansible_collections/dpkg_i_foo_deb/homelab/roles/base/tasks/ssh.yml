@@ -1,0 +1,30 @@
+---
+- name: Ensure openssh-sftp-server is installed
+  become: true
+  ansible.builtin.apt:
+    name: openssh-sftp-server
+    state: present
+
+# Last-resort command: no native Ansible module inspects effective sshd -T subsystem config.
+- name: Ensure effective sshd configuration is read for SFTP subsystem check
+  become: true
+  ansible.builtin.command:
+    argv:
+      - sshd
+      - -T
+  register: base_sshd_effective_config
+  changed_when: false
+  check_mode: false
+
+# Only write the drop-in when no subsystem sftp directive is active (avoids duplicate-subsystem errors).
+- name: Ensure OpenSSH SFTP subsystem drop-in is present when missing
+  become: true
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/99-homelab-sftp.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      Subsystem sftp /usr/lib/openssh/sftp-server
+  when: "'subsystem sftp ' not in (base_sshd_effective_config.stdout | lower)"
+  notify: Validate and reload ssh service

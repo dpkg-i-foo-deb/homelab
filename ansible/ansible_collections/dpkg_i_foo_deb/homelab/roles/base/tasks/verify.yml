@@ -173,3 +173,22 @@
       'resolvectl revert eth0 && systemctl restart systemd-networkd systemd-resolved'
       to restore the OVN DHCP Blocky resolver.
   when: "'dns_servers' not in group_names"
+
+# Last-resort command: no native Ansible module inspects effective sshd -T subsystem config.
+- name: Read effective sshd configuration for SFTP subsystem verification
+  become: true
+  ansible.builtin.command:
+    argv:
+      - sshd
+      - -T
+  register: base_verify_sshd_effective
+  changed_when: false
+  check_mode: false
+
+- name: Ensure OpenSSH SFTP subsystem is active
+  ansible.builtin.assert:
+    that:
+      - "'subsystem sftp ' in (base_verify_sshd_effective.stdout | lower)"
+    fail_msg: >-
+      OpenSSH on {{ inventory_hostname }} has no active 'subsystem sftp' directive in 'sshd -T'.
+      Ansible SFTP/SCP transfers will silently fall back to piped.
