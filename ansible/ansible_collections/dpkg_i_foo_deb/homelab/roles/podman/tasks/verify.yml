@@ -181,3 +181,52 @@
       Expected Podman ImageCopyTmpDir directory
       '{{ (podman_verify_store_dirs.stdout | trim).split('|')[1] }}'
       to exist and be owned by {{ podman_auth_user }} on {{ inventory_hostname }}.
+
+# Last-resort command: no native Ansible module reads systemd linger state.
+- name: Read systemd linger state for {{ podman_auth_user }}
+  ansible.builtin.command:
+    argv:
+      - loginctl
+      - show-user
+      - "{{ podman_auth_user }}"
+      - -p
+      - Linger
+      - --value
+  register: podman_verify_linger
+  changed_when: false
+  check_mode: false
+  when: podman_auto_update_enabled | bool
+
+- name: Ensure systemd linger is enabled for {{ podman_auth_user }}
+  ansible.builtin.assert:
+    that:
+      - (podman_verify_linger.stdout | trim) == 'yes'
+    fail_msg: >-
+      systemd linger is not enabled for {{ podman_auth_user }} on {{ inventory_hostname }}
+      (found: '{{ podman_verify_linger.stdout | trim }}'). User timers will not run without linger.
+  when: podman_auto_update_enabled | bool
+
+# Last-resort command: no native Ansible module executes podman auto-update --dry-run.
+- name: Ensure podman auto-update dry-run succeeds for {{ podman_auth_user }}
+  become: true
+  become_user: "{{ podman_auth_user }}"
+  ansible.builtin.command:
+    argv:
+      - podman
+      - auto-update
+      - --dry-run
+  register: podman_verify_auto_update_dry_run
+  changed_when: false
+  check_mode: false
+  failed_when: false
+  when: podman_auto_update_enabled | bool
+
+- name: Ensure podman auto-update dry-run reported zero errors
+  ansible.builtin.assert:
+    that:
+      - podman_verify_auto_update_dry_run.rc == 0
+    fail_msg: >-
+      podman auto-update --dry-run failed on {{ inventory_hostname }}
+      (rc={{ podman_verify_auto_update_dry_run.rc }}):
+      {{ podman_verify_auto_update_dry_run.stderr | default('') | trim }}
+  when: podman_auto_update_enabled | bool

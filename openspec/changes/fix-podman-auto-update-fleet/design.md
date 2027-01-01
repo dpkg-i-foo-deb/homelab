@@ -14,13 +14,19 @@
 4. **Possible Zot `onDemand` / upstream auth / rate-limit failure:**
    - `quay/thanos/thanos:latest` failed with `repository name not known to registry` during the paused observability change — live Zot logs will confirm whether upstream `sync` is failing silently or returning stale/missing manifests.
 
-## Root Cause Hypotheses (To Confirm Live)
+## Confirmed Root Causes (2026-12-31, `streaming` & `registry`)
 
-- **H1 (Zot stale cache):** `co-axm1-media`'s `podman-auto-update.service` ran cleanly, queried Zot, and Zot returned the cached `0.64.1` digest instead of refreshing from Docker Hub.
-- **H2 (Auto-update service failing silently):** `podman-auto-update.timer` fired, but `podman-auto-update.service` failed (auth, network, DNS, `XDG_RUNTIME_DIR`, or disk space).
-- **H3 (Linger missing or timer never ran):** User systemd instance stops when SSH disconnects, so the `04:00` timer never executes.
-- **H4 (Label / image mismatch on running container):** Running `navidrome` container lacks `io.containers.autoupdate=registry` or still points at an old image reference/digest.
-- **H5 (Multiple of the above simultaneously).**
+1. **Stale `:5000` registry URLs still running live on `streaming` (`co-axm1-media`):**
+   - `navidrome`, `immich_server`, and `immich_machine_learning` were still running with `registry.baremetalcloud.org:5000/...` even though `streaming.yml` in Git already uses canonical `:443`.
+   - Every nightly `podman-auto-update.service` run failed with `dial tcp 10.0.5.10:5000: connect: connection refused`.
+2. **Tag + `@sha256:` digest combined with `AutoUpdate=registry`:**
+   - `immich_postgres` and `redis` (`valkey:9`) in `streaming.yml` pin both tag and `@sha256:` digest while inheriting `default_auto_update_strategy: 'registry'`.
+   - Podman rejects these with `Docker references with both a tag and digest are currently not supported`, forcing `podman-auto-update.service` to exit `125` every morning even once `:5000` is fixed.
+3. **Verification blind spot in `roles/podman/tasks/verify.yml` and `roles/quadlet_service/tasks/verify.yml`:**
+   - `roles/podman/tasks/verify.yml` only checked `podman-auto-update.timer` (`enabled` + `active`), never `loginctl` linger or `podman auto-update --dry-run`.
+   - `roles/quadlet_service/tasks/verify.yml` only checked `'AutoUpdate=' in unit_file`, never forbidding `AutoUpdate=registry` on `@sha256:` pins or retired `:5000/` URLs.
+
+*(Zot logs on `registry` confirmed `onDemand: true` IS actively refreshing repositories when actually reached on `:443`.)*
 
 ## Diagnostic Plan (Read-Only, Minimal Containers — No `jq`)
 
