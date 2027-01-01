@@ -1,4 +1,6 @@
 # Ansible managed: {{ ansible_managed }}
+# Verified against official Perses v0.55 schema:
+# https://perses.dev/docs/perses/latest/configuration/configuration/
 database:
   file:
     folder: /perses/data
@@ -12,11 +14,22 @@ provisioning:
 security:
   readonly: false
 
+datasource:
+  proxy:
+    # Perses v0.55 denies loopback (127.0.0.0/8) by default for SSRF protection;
+    # allow it so Perses can query co-located Thanos Query / Prometheus over localhost.
+    allowed_networks:
+      - '127.0.0.0/8'
+
 frontend:
-  time_range_options:
-    - 15m
-    - 1h
-    - 6h
-    - 24h
-    - 7d
-    - 30d
+  time_range:
+    options:
+      - 15m
+      - 1h
+      - 6h
+      - 1d
+      - 1w
+      - 30d
+      - 1y
+  default_user_preferences:
+    timezone: 'America/Bogota'
