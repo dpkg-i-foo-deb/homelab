@@ -1,13 +1,13 @@
 ## 1. Prerequisites — Key Generation & Validation (Step by Step)
 
 - [ ] 1.1 **Generate personal `admin` keypair** (on operator workstation, separate from GitHub):
-  - Run: `ssh-keygen -t ed25519 -C "admin@homelab" -f ~/.ssh/homelab_admin`
-  - Validate permissions: `chmod 600 ~/.ssh/homelab_admin && chmod 644 ~/.ssh/homelab_admin.pub`
-  - Verify public key format (single `ssh-ed25519` line, no passphrase/private key): `ssh-keygen -lf ~/.ssh/homelab_admin.pub`
+  - Run: `ssh-keygen -t ed25519 -a 100 -C "admin@homelab" -f ~/.ssh/homelab_admin` *(use a strong passphrase — never empty)*
+  - Validate permissions: `chmod 700 ~/.ssh && chmod 600 ~/.ssh/homelab_admin && chmod 644 ~/.ssh/homelab_admin.pub`
+  - Verify public key format & fingerprint: `ssh-keygen -lf ~/.ssh/homelab_admin.pub`
   - Commit **only** the public key to `ansible/playbooks/files/ssh/admin.pub` (never commit `~/.ssh/homelab_admin`).
 - [ ] 1.2 **Generate `bastion` automation keypair** (on `co-axm1-bastion` as user `bmc`):
-  - Run: `ssh-keygen -t ed25519 -N "" -C "bastion-automation@homelab" -f ~/.ssh/homelab_bastion`
-  - Validate permissions: `chmod 600 ~/.ssh/homelab_bastion && chmod 644 ~/.ssh/homelab_bastion.pub`
+  - Run: `ssh-keygen -t ed25519 -a 100 -C "bastion-automation@homelab" -f ~/.ssh/homelab_bastion` *(passphrase + `ssh-agent` recommended; use `-N ""` only if unattended runs require it)*
+  - Validate permissions: `chmod 700 ~/.ssh && chmod 600 ~/.ssh/homelab_bastion && chmod 644 ~/.ssh/homelab_bastion.pub`
   - Verify public key fingerprint: `ssh-keygen -lf ~/.ssh/homelab_bastion.pub`
   - Commit **only** the public key to `ansible/playbooks/files/ssh/bastion.pub` (never commit `~/.ssh/homelab_bastion`).
 - [ ] 1.3 **Validate reused Woodpecker CI/CD keypair** (no regeneration needed):
@@ -20,8 +20,8 @@
 
 ## 2. Phase 1 — Parallel Additive Rollout (`exclusive: false`)
 
-- [ ] 2.1 Update `ansible/playbooks/base.yml` to create the `automation` user across all 22 hosts alongside `ansible` (matching groups and temporary sudo rules)
-- [ ] 2.2 Update `ansible/playbooks/base.yml` (`tags: [ssh-keys]`) to authorize `admin.pub` (and `remote_access.pub` if present) on `bmc`, and `bastion.pub` + `woodpecker-deploy-key.pub` on `automation` (`exclusive: false`)
+- [x] 2.1 Update `ansible/playbooks/base.yml` to create the `automation` user across all 22 hosts alongside `ansible` (matching groups and temporary sudo rules)
+- [x] 2.2 Update `ansible/playbooks/base.yml` (`tags: [ssh-keys]`) to authorize `admin.pub` (and `remote_access.pub` if present) on `bmc`, and `bastion.pub` + `woodpecker-deploy-key.pub` on `automation` (`exclusive: false`)
 - [ ] 2.3 Run `ansible-playbook ansible/playbooks/base.yml --tags ssh-keys` from `bastion` (keeping current `ansible` user/key)
 - [ ] 2.4 Validate new access across all 22 hosts **before** any cutover:
   - Test `bmc` login with `~/.ssh/homelab_admin` on both hypervisors and a container at each site (`co-axm1`, `de-fsn1`)

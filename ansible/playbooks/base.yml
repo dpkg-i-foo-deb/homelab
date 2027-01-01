@@ -1,3 +1,4 @@
+---
 - name: Configure base dependencies for all instances
   hosts: all, !hypervisors
   tasks:
@@ -9,14 +10,160 @@
           - { path: '/home/{{ container_user }}/.bashrc', owner: '{{ container_user }}' }
           - { path: '/root/.bashrc', owner: 'root' }
 
-- name: Configure SSH keys
+- name: Ensure tool-agnostic automation user and SSH keys
   hosts: all
+  tags:
+    - ssh-keys
+  vars:
+    automation_user: automation
+    automation_groups:
+      - users
+      - sys
+      - sudo
+      - adm
+      - systemd-journal
+    admin_pubkey_file: '{{ playbook_dir }}/files/ssh/admin.pub'
+    bastion_pubkey_file: '{{ playbook_dir }}/files/ssh/bastion.pub'
+    woodpecker_pubkey_file: '{{ playbook_dir }}/files/woodpecker/woodpecker-deploy-key.pub'
+    remote_access_pubkey_path: '/home/bmc/.config/termix/remote_access.pub'
   tasks:
-    - name: Ensure CI/CD SSH key is authorized for Ansible account
-      tags:
-        - ssh-keys
+    # Phase 1 parallel migration: stand up `automation` alongside legacy `ansible`
+    # across all 22 hosts without touching existing `ansible` login or access.
+    - name: Ensure tool-agnostic automation user exists
+      become: true
+      ansible.builtin.user:
+        name: '{{ automation_user }}'
+        comment: 'Homelab Automation Account'
+        shell: /bin/bash
+        home: '/home/{{ automation_user }}'
+        create_home: true
+        groups: '{{ automation_groups }}'
+        append: true
+        state: present
+
+    # Matches legacy `ansible` sudo privileges until the passwordless-sudo removal
+    # roadmap change lands; validated atomically by visudo before install.
+    - name: Ensure automation sudoers drop-in is present and valid
+      become: true
+      ansible.builtin.copy:
+        dest: '/etc/sudoers.d/90-homelab-{{ automation_user }}'
+        content: "{{ automation_user }} ALL=(ALL) NOPASSWD:ALL\n"
+        owner: root
+        group: root
+        mode: '0440'
+        validate: '/usr/sbin/visudo -cf %s'
+
+    - name: Check committed admin public key on controller
+      delegate_to: localhost
+      run_once: true
+      become: false
+      check_mode: false
+      ansible.builtin.stat:
+        path: '{{ admin_pubkey_file }}'
+      register: _admin_pubkey_stat
+
+    - name: Check committed bastion public key on controller
+      delegate_to: localhost
+      run_once: true
+      become: false
+      check_mode: false
+      ansible.builtin.stat:
+        path: '{{ bastion_pubkey_file }}'
+      register: _bastion_pubkey_stat
+
+    - name: Check dedicated remote-access SSH public key on de-fsn1-remote
+      become: true
+      delegate_to: de-fsn1-remote
+      run_once: true
+      check_mode: false
+      ansible.builtin.stat:
+        path: '{{ remote_access_pubkey_path }}'
+      register: _remote_access_pubkey_stat
+
+    - name: Read dedicated remote-access SSH public key from de-fsn1-remote
+      become: true
+      delegate_to: de-fsn1-remote
+      run_once: true
+      check_mode: false
+      when: _remote_access_pubkey_stat.stat.exists
+      ansible.builtin.slurp:
+        src: '{{ remote_access_pubkey_path }}'
+      register: _remote_access_pubkey_slurp
+
+    # NOTE: Keep exclusive: false throughout Phase 1. Only flip to exclusive: true
+    # (passing ALL allowed keys per user in ONE newline-joined `key:` string)
+    # after admin.pub and bastion.pub are committed and live login tests succeed.
+    - name: Ensure CI/CD SSH key is authorized for legacy ansible account
       become: true
       ansible.posix.authorized_key:
-        user: "{{ ansible_user }}"
+        user: '{{ ansible_user }}'
         state: present
-        key: "{{ lookup('file', 'files/woodpecker/woodpecker-deploy-key.pub') }}"
+        exclusive: false
+        key: "{{ lookup('file', woodpecker_pubkey_file) }}"
+
+    - name: Ensure CI/CD SSH key is authorized for automation account
+      become: true
+      ansible.posix.authorized_key:
+        user: '{{ automation_user }}'
+        state: present
+        exclusive: false
+        key: "{{ lookup('file', woodpecker_pubkey_file) }}"
+
+    - name: Ensure bastion SSH key is authorized for automation account
+      become: true
+      when: _bastion_pubkey_stat.stat.exists
+      ansible.posix.authorized_key:
+        user: '{{ automation_user }}'
+        state: present
+        exclusive: false
+        key: "{{ lookup('file', bastion_pubkey_file) }}"
+
+    - name: Ensure personal admin SSH key is authorized only for bmc
+      become: true
+      when: _admin_pubkey_stat.stat.exists
+      ansible.posix.authorized_key:
+        user: bmc
+        state: present
+        exclusive: false
+        key: "{{ lookup('file', admin_pubkey_file) }}"
+
+    - name: Ensure dedicated remote-access SSH key is authorized only for bmc
+      become: true
+      when: _remote_access_pubkey_stat.stat.exists
+      ansible.posix.authorized_key:
+        user: bmc
+        state: present
+        exclusive: false
+        key: '{{ _remote_access_pubkey_slurp.content | b64decode | trim }}'
+
+  post_tasks:
+    - name: Gather automation account entry for verification
+      tags:
+        - verify
+      when: not ansible_check_mode
+      ansible.builtin.getent:
+        database: passwd
+        key: '{{ automation_user }}'
+
+    - name: Gather automation sudoers file state for verification
+      become: true
+      tags:
+        - verify
+      when: not ansible_check_mode
+      ansible.builtin.stat:
+        path: '/etc/sudoers.d/90-homelab-{{ automation_user }}'
+      register: _automation_sudoers_stat
+
+    - name: Ensure automation user and sudoers drop-in are configured safely
+      tags:
+        - verify
+      when: not ansible_check_mode
+      ansible.builtin.assert:
+        that:
+          - automation_user in ansible_facts.getent_passwd
+          - _automation_sudoers_stat.stat.exists
+          - _automation_sudoers_stat.stat.mode == '0440'
+        fail_msg: >-
+          Automation user verification failed on {{ inventory_hostname }}:
+          user_exists={{ automation_user in ansible_facts.getent_passwd }},
+          sudoers_mode={{ _automation_sudoers_stat.stat.mode | default('missing') }}.
