@@ -12,6 +12,6 @@
 - [x] Keep default `transfer_method = smart` in `ansible.cfg` (do **not** pin `sftp` — keep fallback warnings visible if SFTP ever regresses).
 
 ## 3. Fleet Convergence & Verification
-- [ ] Run `ansible-lint` and `--syntax-check` on `ansible/playbooks/base.yml`.
-- [ ] Run `ansible-playbook ansible/playbooks/base.yml` across `all:!hypervisors` and confirm zero `sftp`/`scp transfer mechanism failed` warnings.
-- [ ] Verify `ha-observability-stack` (`monitoring.yml`) is unblocked with zero transfer warnings.
+- [x] Run `ansible-lint` and `--syntax-check` on `ansible/playbooks/base.yml`.
+- [x] Run `ansible-playbook ansible/playbooks/base.yml` across `all:!hypervisors` and confirm zero `sftp`/`scp transfer mechanism failed` warnings.
+- [ ] Verify `ha-observability-stack` (`monitoring.yml`) is unblocked with zero transfer warnings (paused while investigating `fix-podman-auto-update-fleet`).
