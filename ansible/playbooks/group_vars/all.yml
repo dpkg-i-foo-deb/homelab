@@ -42,6 +42,8 @@ photos_host: photos
 
 metrics_host: metrics
 
+status_host: status
+
 cicd_host: 'woodpecker'
 
 # OIDC

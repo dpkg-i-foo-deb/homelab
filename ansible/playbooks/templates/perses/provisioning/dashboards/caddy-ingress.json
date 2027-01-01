@@ -1,0 +1,48 @@
+{
+  "kind": "Dashboard",
+  "metadata": {
+    "name": "caddy-ingress",
+    "project": "homelab"
+  },
+  "spec": {
+    "display": {
+      "name": "Caddy Ingress",
+      "description": "HTTP request rate and status codes from co-axm1-proxy and de-fsn1-proxy (:9180/metrics)."
+    },
+    "duration": "6h",
+    "refreshInterval": "30s",
+    "panels": {
+      "http_rps": {
+        "kind": "Panel",
+        "spec": {
+          "display": { "name": "HTTP Requests (/s)" },
+          "plugin": { "kind": "TimeSeriesChart", "spec": {} },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum by (instance, code) (rate(caddy_http_requests_total[5m]))",
+                    "seriesNameFormat": "{{instance}} {{code}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "layouts": [
+      {
+        "kind": "Grid",
+        "spec": {
+          "items": [
+            { "x": 0, "y": 0, "width": 24, "height": 8, "content": { "$ref": "#/spec/panels/http_rps" } }
+          ]
+        }
+      }
+    ]
+  }
+}

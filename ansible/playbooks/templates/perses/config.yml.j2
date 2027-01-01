@@ -1,0 +1,22 @@
+# Ansible managed: {{ ansible_managed }}
+database:
+  file:
+    folder: /perses/data
+    extension: json
+
+provisioning:
+  folders:
+    - /etc/perses/provisioning
+  interval: 1m
+
+security:
+  readonly: false
+
+frontend:
+  time_range_options:
+    - 15m
+    - 1h
+    - 6h
+    - 24h
+    - 7d
+    - 30d

@@ -12,7 +12,7 @@ resource "incus_storage_volume" "co_axm1_mon_metrics" {
   pool    = var.virt_main_pool
   project = "default"
   config = {
-    "size" = "10GiB"
+    "size" = "40GiB"
   }
 }
 
@@ -21,7 +21,7 @@ resource "incus_storage_volume" "co_axm1_mon_logs" {
   pool    = var.virt_main_pool
   project = "default"
   config = {
-    "size" = "10GiB"
+    "size" = "100GiB"
   }
 }
 

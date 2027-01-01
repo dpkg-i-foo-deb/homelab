@@ -1,0 +1,63 @@
+---
+# Zero-paywall Apache-2.0 observability stack defaults (Podman Quadlets, no Kubernetes, no Docker Hub).
+# All config files follow XDG (~/.config/<service>/); mutable heavy data lives on /metrics and /logs.
+
+monitoring_primary_host: 'co-axm1-mon'
+monitoring_config_base: '/home/{{ container_user }}/.config'
+
+# Images (mirrored via Zot registry from quay.io / ghcr.io — zero Docker Hub dependencies)
+gatus_image: '{{ registry_host }}.{{ internet_host }}/ghcr/twin/gatus:stable'
+perses_image: '{{ registry_host }}.{{ internet_host }}/ghcr/perses/perses:latest'
+prometheus_image: '{{ registry_host }}.{{ internet_host }}/quay/prometheus/prometheus:latest'
+thanos_image: '{{ registry_host }}.{{ internet_host }}/quay/thanos/thanos:latest'
+victorialogs_image: '{{ registry_host }}.{{ internet_host }}/ghcr/victoriametrics/victoria-logs:latest'
+otelcol_image: '{{ registry_host }}.{{ internet_host }}/ghcr/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib:latest'
+alertmanager_image: '{{ registry_host }}.{{ internet_host }}/quay/prometheus/alertmanager:latest'
+
+# Ports (Perses explicitly uses :3000 to avoid colliding with Gatus on :8080)
+gatus_port: 8080
+perses_port: 3000
+prometheus_port: 9090
+thanos_sidecar_grpc_port: 10901
+thanos_sidecar_http_port: 10900
+thanos_query_http_port: 10902
+thanos_query_grpc_port: 10903
+thanos_store_grpc_port: 10905
+thanos_store_http_port: 10904
+thanos_compact_http_port: 10912
+victorialogs_port: 9428
+otelcol_grpc_port: 4317
+otelcol_http_port: 4318
+alertmanager_port: 9093
+caddy_metrics_port: 9180
+node_exporter_port: 9100
+
+# Garage S3 long-term metrics bucket (reuses existing observability bucket & HTTPS endpoint)
+observability_s3_bucket: 'observability'
+observability_s3_key_name: 'observability'
+observability_s3_quota_bytes: 10737418240 # 10 GiB hard cap (protects pgBackRest on shared 25 GiB Garage)
+observability_s3_endpoint: '{{ s3_host }}.{{ internet_host }}'
+observability_s3_region: 'homelab'
+
+# Bounded retention policies (time + hard size limits)
+prometheus_retention_time_primary: '14d'
+prometheus_retention_size_primary: '15GB'
+prometheus_retention_time_secondary: '2d'
+prometheus_retention_size_secondary: '1GB'
+
+thanos_retention_raw: '30d'
+thanos_retention_5m: '180d'
+thanos_retention_1h: '400d'
+
+victorialogs_retention_period: '365d'
+victorialogs_max_disk_bytes: '85GiB'
+
+# Scrape intervals (kept at 15s-30s to protect co-axm1's budget NVMe TBW)
+prometheus_scrape_interval_primary: '15s'
+prometheus_scrape_interval_secondary: '30s'
+
+# Mutable data paths on primary (co-axm1-mon)
+prometheus_data_dir_primary: '/metrics/prometheus'
+thanos_store_cache_dir: '/metrics/thanos-store'
+thanos_compact_data_dir: '/metrics/thanos-compact'
+victorialogs_data_dir: '/logs/victorialogs'

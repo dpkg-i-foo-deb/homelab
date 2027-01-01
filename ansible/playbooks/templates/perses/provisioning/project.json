@@ -1,0 +1,11 @@
+{
+  "kind": "Project",
+  "metadata": {
+    "name": "homelab"
+  },
+  "spec": {
+    "display": {
+      "name": "Homelab"
+    }
+  }
+}

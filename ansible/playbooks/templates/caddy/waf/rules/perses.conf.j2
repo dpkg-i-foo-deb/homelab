@@ -1,0 +1,7 @@
+# Allow Perses PromQL proxy queries (raw expressions can trigger SQLi/XSS false positives)
+SecRule REQUEST_URI "@contains /proxy/" \
+  "id:1010,\
+  phase:1,\
+  pass,\
+  nolog,\
+  ctl:requestBodyAccess=Off"

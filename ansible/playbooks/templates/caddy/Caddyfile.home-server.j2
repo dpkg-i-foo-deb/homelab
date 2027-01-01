@@ -17,3 +17,8 @@
 import waf/*.caddy
 import snippets/*.caddy
 import sites/*.caddy
+
+# Dedicated read-only Prometheus metrics listener (Admin API stays locked to 127.0.0.1:2019)
+:9180 {
+  metrics /metrics
+}

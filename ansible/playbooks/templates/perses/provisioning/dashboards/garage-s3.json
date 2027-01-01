@@ -1,0 +1,48 @@
+{
+  "kind": "Dashboard",
+  "metadata": {
+    "name": "garage-s3",
+    "project": "homelab"
+  },
+  "spec": {
+    "display": {
+      "name": "Garage S3",
+      "description": "Garage distributed object storage health and request rate across co-axm1-db-01 and de-fsn1-db-01."
+    },
+    "duration": "6h",
+    "refreshInterval": "30s",
+    "panels": {
+      "s3_requests": {
+        "kind": "Panel",
+        "spec": {
+          "display": { "name": "Garage S3 API Requests (/s)" },
+          "plugin": { "kind": "TimeSeriesChart", "spec": {} },
+          "queries": [
+            {
+              "kind": "TimeSeriesQuery",
+              "spec": {
+                "plugin": {
+                  "kind": "PrometheusTimeSeriesQuery",
+                  "spec": {
+                    "query": "sum by (instance, api_endpoint) (rate(api_s3_request_counter[5m]))",
+                    "seriesNameFormat": "{{instance}} {{api_endpoint}}"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "layouts": [
+      {
+        "kind": "Grid",
+        "spec": {
+          "items": [
+            { "x": 0, "y": 0, "width": 24, "height": 8, "content": { "$ref": "#/spec/panels/s3_requests" } }
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -2,7 +2,6 @@
   hosts: reverse_proxy_servers
   any_errors_fatal: true
   tags:
-    - promtail-deploy
     - caddy-deploy
   tasks:
     - name: Ensure temporary Caddy configuration directory is cleared
@@ -100,17 +99,6 @@
       with_fileglob:
         - 'templates/caddy/sites/{{ caddy_profile }}/*'
       register: _caddy_sites
-
-    - name: Template Promtail configuration
-      become: true
-      vars:
-        caddy_promtail_host_tag: '{{ inventory_hostname }}'
-      ansible.builtin.template:
-        src: templates/caddy/promtail-caddy.yaml.j2
-        dest: /var/tmp/caddy/promtail-caddy.yaml
-        mode: '0644'
-        owner: '{{ container_user }}'
-        group: '{{ container_user }}'
 
     - name: Allow rootless processes to use privileged ports
       become: true
@@ -256,7 +244,6 @@
             (lan_prefix ~ '.' ~ notes_host ~ '.' ~ internet_host): private_reverse_proxy_host,
             (lan_prefix ~ '.' ~ cicd_host ~ '.' ~ internet_host): private_reverse_proxy_host,
             (lan_prefix ~ '.' ~ photos_host ~ '.' ~ internet_host): private_reverse_proxy_host,
-            (lan_prefix ~ '.' ~ metrics_host ~ '.' ~ internet_host): private_reverse_proxy_host,
             (lan_prefix ~ '.' ~ registry_host ~ '.' ~ internet_host): private_reverse_proxy_host,
             }
             }}"
@@ -271,25 +258,37 @@
             - src: '/var/log/caddy'
               dest: '/var/log/caddy:z'
 
-- name: Promtail Configuration
+- name: Retire deprecated Promtail on reverse proxies
   hosts: reverse_proxy_servers
   any_errors_fatal: true
-  tags:
-    - promtail-deploy
   tasks:
-    - name: Deploy Promtail
-      ansible.builtin.import_role:
-        name: dpkg_i_foo_deb.homelab.quadlet_service
-      vars:
-        quadlet_service_definition:
-          name: promtail
-          image: '{{ registry_host }}.{{ internet_host }}/dockerhub/grafana/promtail:latest'
-          user: '{{ container_user }}'
-          file_mounts:
-            - src: /var/caddy/promtail-caddy.yaml
-              dest: /etc/promtail/config.yml:z
-          dir_mounts:
-            - src: /var/log/caddy
-              dest: /var/log/caddy:z
-          command:
-            - -config.file=/etc/promtail/config.yml
+    - name: Stop and disable legacy promtail user service if present
+      become: true
+      become_user: '{{ container_user }}'
+      ansible.builtin.systemd_service:
+        name: promtail
+        scope: user
+        state: stopped
+        enabled: false
+      register: _promtail_stop
+      failed_when:
+        - _promtail_stop.failed | default(false)
+        - "'Could not find the requested service' not in (_promtail_stop.msg | default(''))"
+        - "'not loaded' not in (_promtail_stop.msg | default(''))"
+
+    - name: Remove legacy promtail Quadlet unit if present
+      become: true
+      ansible.builtin.file:
+        path: '/home/{{ container_user }}/.config/containers/systemd/promtail.container'
+        state: absent
+      notify: Reload reverse proxy user systemd
+
+    - name: Flush handlers for promtail retirement
+      ansible.builtin.meta: flush_handlers
+  handlers:
+    - name: Reload reverse proxy user systemd
+      become: true
+      become_user: '{{ container_user }}'
+      ansible.builtin.systemd_service:
+        scope: user
+        daemon_reload: true
