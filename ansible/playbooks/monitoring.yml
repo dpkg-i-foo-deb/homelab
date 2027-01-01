@@ -444,8 +444,16 @@
             - src: '{{ monitoring_config_base }}/otelcol/config.yml'
               dest: '/etc/otelcol/config.yml:ro,z'
 
-    # Last-resort command: no native Ansible module generates a 32-byte random hex key idempotently on disk.
-    - name: Ensure Perses encryption key file is generated when missing
+    - name: Read existing Perses encryption key file metadata
+      become: true
+      ansible.builtin.stat:
+        path: '{{ monitoring_config_base }}/perses/encryption_key'
+      register: _perses_key_stat
+      when: perses_encryption_key is not defined
+
+    # Last-resort command: no native Ansible module generates a 32-byte key idempotently on disk.
+    # Perses requires exactly 32 raw bytes, so use -hex 16 (32 ASCII chars, not -hex 32 which is 64 bytes).
+    - name: Ensure Perses encryption key is generated as 32 bytes when missing or wrong size
       become: true
       no_log: true
       ansible.builtin.command:
@@ -453,10 +461,12 @@
           - openssl
           - rand
           - -hex
-          - '32'
-        creates: '{{ monitoring_config_base }}/perses/encryption_key'
+          - '16'
       register: _perses_generated_key
-      when: perses_encryption_key is not defined
+      changed_when: true
+      when:
+        - perses_encryption_key is not defined
+        - (not _perses_key_stat.stat.exists) or (_perses_key_stat.stat.size != 32)
 
     - name: Ensure Perses encryption key file is written with 0600 permissions
       become: true
