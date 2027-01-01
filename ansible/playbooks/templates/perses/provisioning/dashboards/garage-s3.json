@@ -15,8 +15,13 @@
       "s3_requests": {
         "kind": "Panel",
         "spec": {
-          "display": { "name": "Garage S3 API Requests (/s)" },
-          "plugin": { "kind": "TimeSeriesChart", "spec": {} },
+          "display": {
+            "name": "Garage S3 API Requests (/s)"
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {}
+          },
           "queries": [
             {
               "kind": "TimeSeriesQuery",
@@ -24,6 +29,10 @@
                 "plugin": {
                   "kind": "PrometheusTimeSeriesQuery",
                   "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "homelab-metrics"
+                    },
                     "query": "sum by (instance, api_endpoint) (rate(api_s3_request_counter[5m]))",
                     "seriesNameFormat": "{{instance}} {{api_endpoint}}"
                   }
@@ -39,7 +48,15 @@
         "kind": "Grid",
         "spec": {
           "items": [
-            { "x": 0, "y": 0, "width": 24, "height": 8, "content": { "$ref": "#/spec/panels/s3_requests" } }
+            {
+              "x": 0,
+              "y": 0,
+              "width": 24,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/s3_requests"
+              }
+            }
           ]
         }
       }

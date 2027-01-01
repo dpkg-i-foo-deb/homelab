@@ -15,8 +15,13 @@
       "wg_rx_bps": {
         "kind": "Panel",
         "spec": {
-          "display": { "name": "WireGuard RX Throughput (bytes/s)" },
-          "plugin": { "kind": "TimeSeriesChart", "spec": {} },
+          "display": {
+            "name": "WireGuard RX Throughput (bytes/s)"
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {}
+          },
           "queries": [
             {
               "kind": "TimeSeriesQuery",
@@ -24,6 +29,10 @@
                 "plugin": {
                   "kind": "PrometheusTimeSeriesQuery",
                   "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "homelab-metrics"
+                    },
                     "query": "rate(node_network_receive_bytes_total{device=~\"wg-ovn|wg-rescue\"}[5m])",
                     "seriesNameFormat": "{{instance}} {{device}} RX"
                   }
@@ -36,8 +45,13 @@
       "wg_tx_bps": {
         "kind": "Panel",
         "spec": {
-          "display": { "name": "WireGuard TX Throughput (bytes/s)" },
-          "plugin": { "kind": "TimeSeriesChart", "spec": {} },
+          "display": {
+            "name": "WireGuard TX Throughput (bytes/s)"
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {}
+          },
           "queries": [
             {
               "kind": "TimeSeriesQuery",
@@ -45,6 +59,10 @@
                 "plugin": {
                   "kind": "PrometheusTimeSeriesQuery",
                   "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "homelab-metrics"
+                    },
                     "query": "rate(node_network_transmit_bytes_total{device=~\"wg-ovn|wg-rescue\"}[5m])",
                     "seriesNameFormat": "{{instance}} {{device}} TX"
                   }
@@ -57,8 +75,13 @@
       "wg_drops": {
         "kind": "Panel",
         "spec": {
-          "display": { "name": "WireGuard Packet Drops & Errors (/s)" },
-          "plugin": { "kind": "TimeSeriesChart", "spec": {} },
+          "display": {
+            "name": "WireGuard Packet Drops & Errors (/s)"
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {}
+          },
           "queries": [
             {
               "kind": "TimeSeriesQuery",
@@ -66,6 +89,10 @@
                 "plugin": {
                   "kind": "PrometheusTimeSeriesQuery",
                   "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "homelab-metrics"
+                    },
                     "query": "rate(node_network_receive_drop_total{device=~\"wg-ovn|wg-rescue\"}[5m]) + rate(node_network_transmit_drop_total{device=~\"wg-ovn|wg-rescue\"}[5m])",
                     "seriesNameFormat": "{{instance}} {{device}} drops"
                   }
@@ -81,9 +108,33 @@
         "kind": "Grid",
         "spec": {
           "items": [
-            { "x": 0, "y": 0, "width": 12, "height": 8, "content": { "$ref": "#/spec/panels/wg_rx_bps" } },
-            { "x": 12, "y": 0, "width": 12, "height": 8, "content": { "$ref": "#/spec/panels/wg_tx_bps" } },
-            { "x": 0, "y": 8, "width": 24, "height": 7, "content": { "$ref": "#/spec/panels/wg_drops" } }
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/wg_rx_bps"
+              }
+            },
+            {
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/wg_tx_bps"
+              }
+            },
+            {
+              "x": 0,
+              "y": 8,
+              "width": 24,
+              "height": 7,
+              "content": {
+                "$ref": "#/spec/panels/wg_drops"
+              }
+            }
           ]
         }
       }

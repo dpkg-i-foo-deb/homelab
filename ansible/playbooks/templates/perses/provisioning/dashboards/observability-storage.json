@@ -15,8 +15,13 @@
       "tsdb_bytes": {
         "kind": "Panel",
         "spec": {
-          "display": { "name": "Prometheus TSDB Storage (bytes)" },
-          "plugin": { "kind": "TimeSeriesChart", "spec": {} },
+          "display": {
+            "name": "Prometheus TSDB Storage (bytes)"
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {}
+          },
           "queries": [
             {
               "kind": "TimeSeriesQuery",
@@ -24,6 +29,10 @@
                 "plugin": {
                   "kind": "PrometheusTimeSeriesQuery",
                   "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "homelab-metrics"
+                    },
                     "query": "prometheus_tsdb_storage_blocks_bytes",
                     "seriesNameFormat": "{{instance}}"
                   }
@@ -36,8 +45,13 @@
       "compact_halted": {
         "kind": "Panel",
         "spec": {
-          "display": { "name": "Thanos Compactor Halted (0 = healthy)" },
-          "plugin": { "kind": "TimeSeriesChart", "spec": {} },
+          "display": {
+            "name": "Thanos Compactor Halted (0 = healthy)"
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {}
+          },
           "queries": [
             {
               "kind": "TimeSeriesQuery",
@@ -45,6 +59,10 @@
                 "plugin": {
                   "kind": "PrometheusTimeSeriesQuery",
                   "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "homelab-metrics"
+                    },
                     "query": "thanos_compact_halted",
                     "seriesNameFormat": "{{instance}}"
                   }
@@ -60,8 +78,24 @@
         "kind": "Grid",
         "spec": {
           "items": [
-            { "x": 0, "y": 0, "width": 12, "height": 8, "content": { "$ref": "#/spec/panels/tsdb_bytes" } },
-            { "x": 12, "y": 0, "width": 12, "height": 8, "content": { "$ref": "#/spec/panels/compact_halted" } }
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/tsdb_bytes"
+              }
+            },
+            {
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/compact_halted"
+              }
+            }
           ]
         }
       }

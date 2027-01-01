@@ -15,8 +15,13 @@
       "http_rps": {
         "kind": "Panel",
         "spec": {
-          "display": { "name": "HTTP Requests (/s)" },
-          "plugin": { "kind": "TimeSeriesChart", "spec": {} },
+          "display": {
+            "name": "HTTP Requests (/s)"
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {}
+          },
           "queries": [
             {
               "kind": "TimeSeriesQuery",
@@ -24,6 +29,10 @@
                 "plugin": {
                   "kind": "PrometheusTimeSeriesQuery",
                   "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "homelab-metrics"
+                    },
                     "query": "sum by (instance, code) (rate(caddy_http_requests_total[5m]))",
                     "seriesNameFormat": "{{instance}} {{code}}"
                   }
@@ -39,7 +48,15 @@
         "kind": "Grid",
         "spec": {
           "items": [
-            { "x": 0, "y": 0, "width": 24, "height": 8, "content": { "$ref": "#/spec/panels/http_rps" } }
+            {
+              "x": 0,
+              "y": 0,
+              "width": 24,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/http_rps"
+              }
+            }
           ]
         }
       }

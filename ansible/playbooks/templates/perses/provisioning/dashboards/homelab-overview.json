@@ -15,8 +15,13 @@
       "cpu_usage": {
         "kind": "Panel",
         "spec": {
-          "display": { "name": "Hypervisor CPU Usage (%)" },
-          "plugin": { "kind": "TimeSeriesChart", "spec": {} },
+          "display": {
+            "name": "Hypervisor CPU Usage (%)"
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {}
+          },
           "queries": [
             {
               "kind": "TimeSeriesQuery",
@@ -24,6 +29,10 @@
                 "plugin": {
                   "kind": "PrometheusTimeSeriesQuery",
                   "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "homelab-metrics"
+                    },
                     "query": "100 - (avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100)",
                     "seriesNameFormat": "{{instance}}"
                   }
@@ -36,8 +45,13 @@
       "mem_usage": {
         "kind": "Panel",
         "spec": {
-          "display": { "name": "Hypervisor Memory Used (%)" },
-          "plugin": { "kind": "TimeSeriesChart", "spec": {} },
+          "display": {
+            "name": "Hypervisor Memory Used (%)"
+          },
+          "plugin": {
+            "kind": "TimeSeriesChart",
+            "spec": {}
+          },
           "queries": [
             {
               "kind": "TimeSeriesQuery",
@@ -45,6 +59,10 @@
                 "plugin": {
                   "kind": "PrometheusTimeSeriesQuery",
                   "spec": {
+                    "datasource": {
+                      "kind": "PrometheusDatasource",
+                      "name": "homelab-metrics"
+                    },
                     "query": "(1 - (node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)) * 100",
                     "seriesNameFormat": "{{instance}}"
                   }
@@ -60,8 +78,24 @@
         "kind": "Grid",
         "spec": {
           "items": [
-            { "x": 0, "y": 0, "width": 12, "height": 8, "content": { "$ref": "#/spec/panels/cpu_usage" } },
-            { "x": 12, "y": 0, "width": 12, "height": 8, "content": { "$ref": "#/spec/panels/mem_usage" } }
+            {
+              "x": 0,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/cpu_usage"
+              }
+            },
+            {
+              "x": 12,
+              "y": 0,
+              "width": 12,
+              "height": 8,
+              "content": {
+                "$ref": "#/spec/panels/mem_usage"
+              }
+            }
           ]
         }
       }
