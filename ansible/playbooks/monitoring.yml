@@ -751,6 +751,12 @@
         url: 'http://127.0.0.1:{{ perses_port }}/api/v1/globaldatasources'
         status_code: [401]
 
+    - name: Ensure Perses whoami endpoint passes Coraza WAF and returns 401
+      ansible.builtin.uri:
+        url: 'https://{{ metrics_host }}.{{ internet_host }}/api/v1/user/whoami'
+        status_code: [401]
+      run_once: true
+
     - name: Assert Gatus health endpoint responds 200
       ansible.builtin.uri:
         url: 'http://127.0.0.1:{{ gatus_port }}/health'
