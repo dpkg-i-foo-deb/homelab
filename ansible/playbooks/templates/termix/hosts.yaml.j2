@@ -1,0 +1,56 @@
+# Managed by Ansible — do not edit manually.
+# Source of truth: ansible/inventory/production/hosts.yaml
+# Schema: https://docs.termix.site/plugins/hosts-config/
+{% set site_labels = {
+  'site_co_axm1': 'co-axm1',
+  'site_de_fsn1': 'de-fsn1'
+} %}
+{% set group_priority = [
+  ('hypervisors', 'Hypervisors'),
+  ('bastions', 'Bastions'),
+  ('remote_access_servers', 'Remote Access'),
+  ('reverse_proxy_servers', 'Reverse Proxy'),
+  ('dns_servers', 'DNS'),
+  ('vpn_servers', 'VPN'),
+  ('registry_servers', 'Registry'),
+  ('data_servers', 'Data'),
+  ('monitoring_servers', 'Monitoring'),
+  ('automation_servers', 'Automation'),
+  ('code', 'Code'),
+  ('security', 'Security'),
+  ('knowledge_management', 'Knowledge Management'),
+  ('streaming', 'Streaming')
+] %}
+version: 1
+strict: true
+owner: "Mateo Estrada Ramírez"
+
+hosts:
+{% for host in groups['all'] | sort %}
+{% set host_groups = hostvars[host].group_names | default([]) %}
+{% set ns = namespace(site='homelab', group='Other', group_slug='other') %}
+{% for site_group, label in site_labels.items() %}
+{% if site_group in host_groups %}
+{% set ns.site = label %}
+{% endif %}
+{% endfor %}
+{% for grp, label in group_priority %}
+{% if ns.group == 'Other' and grp in host_groups %}
+{% set ns.group = label %}
+{% set ns.group_slug = grp %}
+{% endif %}
+{% endfor %}
+  - id: {{ host }}
+    name: {{ host }}
+    connectionType: ssh
+    ip: {{ 'host.containers.internal' if host == inventory_hostname else hostvars[host].ansible_host }}
+    port: 22
+    username: {{ hostvars[host].container_user | default('bmc') }}
+    folder: "{{ ns.site }} / {{ ns.group }}"
+    authType: key
+    key:
+      file: /config/remote_access_ed25519
+    tags:
+      - {{ ns.site }}
+      - {{ ns.group_slug }}
+{% endfor %}

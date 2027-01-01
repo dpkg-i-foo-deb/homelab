@@ -1,9 +1,106 @@
-- name: Configure Termix
+---
+- name: Configure Termix and dynamic hosts configuration
   hosts: de-fsn1-remote
   tags:
     - termix-deploy
+  vars:
+    termix_config_dir: '/home/{{ container_user }}/.config/termix'
+    termix_remote_access_key: '{{ termix_config_dir }}/remote_access_ed25519'
+    termix_hosts_config_path: '{{ termix_config_dir }}/hosts.yaml'
+    termix_owner_username: 'Mateo Estrada Ramírez'
   tasks:
-    - name: Deploy Termix
+    - name: Ensure Termix config directory exists with least-privilege permissions
+      become: true
+      tags:
+        - termix-hosts
+      ansible.builtin.file:
+        path: '{{ termix_config_dir }}'
+        state: directory
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0700'
+
+    # Last-resort command: community.crypto is not in requirements.yml.
+    - name: Ensure dedicated remote-access Ed25519 SSH keypair exists
+      become: true
+      become_user: '{{ container_user }}'
+      tags:
+        - termix-hosts
+        - ssh-keys
+      ansible.builtin.command:
+        argv:
+          - ssh-keygen
+          - -t
+          - ed25519
+          - -N
+          - ''
+          - -C
+          - 'remote-access@homelab'
+          - -f
+          - '{{ termix_remote_access_key }}'
+        creates: '{{ termix_remote_access_key }}'
+
+    - name: Ensure remote-access SSH private key permissions are 0600
+      become: true
+      tags:
+        - termix-hosts
+        - ssh-keys
+      ansible.builtin.file:
+        path: '{{ termix_remote_access_key }}'
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0600'
+
+    - name: Ensure remote-access SSH public key permissions are 0644
+      become: true
+      tags:
+        - termix-hosts
+        - ssh-keys
+      ansible.builtin.file:
+        path: '{{ termix_remote_access_key }}.pub'
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0644'
+
+    - name: Check remote-access SSH public key state
+      become: true
+      tags:
+        - termix-hosts
+        - ssh-keys
+      ansible.builtin.stat:
+        path: '{{ termix_remote_access_key }}.pub'
+      register: _termix_pubkey_stat
+
+    - name: Read remote-access SSH public key
+      become: true
+      tags:
+        - termix-hosts
+        - ssh-keys
+      when: _termix_pubkey_stat.stat.exists
+      ansible.builtin.slurp:
+        src: '{{ termix_remote_access_key }}.pub'
+      register: _termix_pubkey_slurp
+
+    - name: Publish remote-access SSH public key as host fact
+      tags:
+        - termix-hosts
+        - ssh-keys
+      when: _termix_pubkey_stat.stat.exists
+      ansible.builtin.set_fact:
+        termix_remote_access_pubkey: '{{ _termix_pubkey_slurp.content | b64decode | trim }}'
+
+    - name: Ensure Termix dynamic hosts.yaml is rendered from Ansible inventory
+      become: true
+      tags:
+        - termix-hosts
+      ansible.builtin.template:
+        src: templates/termix/hosts.yaml.j2
+        dest: '{{ termix_hosts_config_path }}'
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0644'
+
+    - name: Ensure Termix Quadlet service is deployed
       ansible.builtin.import_role:
         name: dpkg_i_foo_deb.homelab.quadlet_service
       vars:
@@ -15,11 +112,86 @@
           volumes:
             - name: 'termix_data'
               dest: '/app/data:z'
+          dir_mounts:
+            - src: '{{ termix_config_dir }}'
+              dest: '/config:ro,z'
+              owner: '{{ container_user }}'
+              group: '{{ container_user }}'
+              mode: '0700'
+              recurse: false
           env:
             PORT: '8080'
+            TERMIX_HOSTS_CONFIG: '/config/hosts.yaml'
 
   post_tasks:
-    - name: Verify Termix can reach Keycloak OIDC discovery endpoint over OVN
+    - name: Gather Termix config directory and key stats for verification
+      become: true
+      tags:
+        - verify
+      when: not ansible_check_mode
+      ansible.builtin.stat:
+        path: '{{ item }}'
+      loop:
+        - '{{ termix_config_dir }}'
+        - '{{ termix_remote_access_key }}'
+        - '{{ termix_hosts_config_path }}'
+      register: _termix_config_stats
+
+    - name: Ensure Termix config directory and key permissions are least-privilege
+      tags:
+        - verify
+      when: not ansible_check_mode
+      ansible.builtin.assert:
+        that:
+          - _termix_config_stats.results[0].stat.exists
+          - _termix_config_stats.results[0].stat.mode == '0700'
+          - _termix_config_stats.results[1].stat.exists
+          - _termix_config_stats.results[1].stat.mode == '0600'
+          - _termix_config_stats.results[2].stat.exists
+        fail_msg: >-
+          Termix config permissions drift detected:
+          dir={{ _termix_config_stats.results[0].stat.mode | default('missing') }} (expected 0700),
+          key={{ _termix_config_stats.results[1].stat.mode | default('missing') }} (expected 0600),
+          hosts.yaml={{ _termix_config_stats.results[2].stat.exists | default(false) }}.
+
+    - name: Read rendered Termix hosts.yaml for verification
+      become: true
+      tags:
+        - verify
+      when: not ansible_check_mode
+      ansible.builtin.slurp:
+        src: '{{ termix_hosts_config_path }}'
+      register: _termix_hosts_slurp
+
+    - name: Ensure rendered Termix hosts.yaml matches inventory and security policy
+      tags:
+        - verify
+      when: not ansible_check_mode
+      vars:
+        _raw_hosts_yaml: '{{ _termix_hosts_slurp.content | b64decode }}'
+        _parsed_hosts: '{{ _raw_hosts_yaml | from_yaml }}'
+        _self_entry: "{{ _parsed_hosts.hosts | selectattr('id', 'equalto', inventory_hostname) | list }}"
+      ansible.builtin.assert:
+        that:
+          - _parsed_hosts.version == 1
+          - _parsed_hosts.strict is true
+          - _parsed_hosts.owner == termix_owner_username
+          - _parsed_hosts.hosts | length == groups['all'] | length
+          - _self_entry | length == 1
+          - _self_entry[0].ip == 'host.containers.internal'
+          - _self_entry[0].port == 22
+          - (_parsed_hosts.hosts | map(attribute='key') | map(attribute='file') | unique | list) == ['/config/remote_access_ed25519']
+          - (_parsed_hosts.hosts | map(attribute='authType') | unique | list) == ['key']
+          - "'PRIVATE KEY' not in _raw_hosts_yaml"
+        fail_msg: >-
+          Rendered Termix hosts.yaml failed validation:
+          version={{ _parsed_hosts.version | default('missing') }},
+          strict={{ _parsed_hosts.strict | default('missing') }},
+          owner={{ _parsed_hosts.owner | default('missing') }},
+          count={{ _parsed_hosts.hosts | length }}/{{ groups['all'] | length }},
+          self={{ _self_entry }}.
+
+    - name: Ensure Termix can reach Keycloak OIDC discovery endpoint over OVN
       ansible.builtin.uri:
         url: 'https://{{ auth_host }}.{{ internet_host }}/realms/{{ homelab_realm }}/.well-known/openid-configuration'
         method: GET
@@ -31,7 +203,7 @@
         - verify
       when: not ansible_check_mode
 
-    - name: Verify Termix responds locally on port 8080
+    - name: Ensure Termix responds locally on port 8080
       ansible.builtin.uri:
         url: 'http://127.0.0.1:8080'
         method: GET
@@ -42,3 +214,18 @@
       tags:
         - verify
       when: not ansible_check_mode
+
+- name: Authorize dedicated remote-access SSH public key on managed hosts
+  hosts: all
+  tags:
+    - termix-hosts
+    - ssh-keys
+  tasks:
+    - name: Ensure remote-access SSH public key is authorized for interactive user
+      become: true
+      when: hostvars['de-fsn1-remote'].termix_remote_access_pubkey is defined
+      ansible.posix.authorized_key:
+        user: "{{ container_user | default('bmc') }}"
+        state: present
+        exclusive: false
+        key: "{{ hostvars['de-fsn1-remote'].termix_remote_access_pubkey }}"
