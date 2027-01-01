@@ -225,8 +225,9 @@
     - name: Render Thanos S3 object store config (strict HTTPS to Garage)
       become: true
       vars:
-        observability_s3_key_id: "{{ hostvars[postgres_primary_host]['_mon_s3_key_id'] }}"
-        observability_s3_key_secret: "{{ hostvars[postgres_primary_host]['_mon_s3_key_secret'] }}"
+        _garage_primary: "{{ hostvars[groups['data_servers'][0]]['postgres_primary_host'] }}"
+        observability_s3_key_id: "{{ hostvars[_garage_primary]['_mon_s3_key_id'] }}"
+        observability_s3_key_secret: "{{ hostvars[_garage_primary]['_mon_s3_key_secret'] }}"
       ansible.builtin.template:
         src: templates/thanos/objstore.yml.j2
         dest: '{{ monitoring_config_base }}/thanos/objstore.yml'
