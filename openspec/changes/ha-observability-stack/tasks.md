@@ -3,7 +3,7 @@
 ## 1. Prerequisites, Garage S3 Credentials & Capacity Check
 - [ ] Verify Garage `observability` bucket exists and declare a scoped `observability` access key + read/write/owner permissions in `ansible/playbooks/monitoring.yml` via Admin API v1 (`ansible.builtin.uri`, `no_log: true`, matching `datastore.yml` `GET /v1/key?list` pattern).
 - [ ] Declare a hard `10 GiB` quota on the Garage `observability` bucket via Admin API v1 (`PUT /v1/bucket?id=<id>` with `quotas.maxSize`) and assert it in verification.
-- [ ] Grow `co-axm1-mon-metrics` from `10 GiB` to `20 GiB` in `infra/environments/cube-server/system-containers/monitoring.tofu` (Prometheus `4GB` + Thanos Store cache + Compactor scratch with headroom).
+- [ ] Grow `co-axm1-mon-metrics` (`10 → 40 GiB`) and `co-axm1-mon-logs` (`10 → 100 GiB`) in `infra/environments/cube-server/system-containers/monitoring.tofu` after confirming free space in `virt-main` on `co-axm1-hv-01`.
 - [ ] Audit `de-fsn1` memory budget with `python3 scripts/audit_tofu_limits.py` (currently `8.00 GiB` on `7.6 GiB` physical RAM); confirm `de-fsn1-mon` (`768 MiB`) fits the lean per-site stack (`Gatus`, `Perses`, `Prometheus`, `Thanos Sidecar`, `OTel Collector`) without adding heavy log/TSDB storage.
 - [ ] Verify all chosen images (`perses`, `prometheus`, `thanos`, `victoria-logs`, `opentelemetry-collector-contrib`, `alertmanager`, `gatus`) are available via `registry.baremetalcloud.org` or `quay.io` / `ghcr.io` (no Docker Hub dependency).
 
@@ -13,10 +13,10 @@
 - [ ] Remove dead legacy targets (`192.168.8.4:8443`, `192.168.8.4:9100`, `public_reverse_proxy`, `private_reverse_proxy`, Caddy `:2019`) from `monitoring.yml`.
 
 ## 3. Deploy Core Observability Stack (`ansible/playbooks/monitoring.yml`)
-- [ ] Deploy **Prometheus** + **Thanos Sidecar** on both `co-axm1-mon` (`--storage.tsdb.retention.time=3d`, `--storage.tsdb.retention.size=4GB` on `/metrics/prometheus`) and `de-fsn1-mon` (`2d` / `1GB` on `prometheus_data` volume), with distinct `external_labels` (`site`, `replica`) and Sidecar uploading 2h blocks over HTTPS to `https://s3.baremetalcloud.org` (`observability` bucket).
+- [ ] Deploy **Prometheus** + **Thanos Sidecar** on both `co-axm1-mon` (`--storage.tsdb.retention.time=14d`, `--storage.tsdb.retention.size=15GB` on `/metrics/prometheus`) and `de-fsn1-mon` (`2d` / `1GB` on `prometheus_data` volume), with distinct `external_labels` (`site`, `replica`) and Sidecar uploading 2h blocks over HTTPS to `https://s3.baremetalcloud.org` (`observability` bucket).
 - [ ] Deploy **Thanos Query** (`:10902`, internal only) and **Thanos Store Gateway** (`:10905`, cache in `/metrics/thanos-store`) on `co-axm1-mon`, federating both sites' Sidecars and historical Garage S3 blocks.
-- [ ] Deploy a single **Thanos Compactor** (`:10912`, `--wait`, scratch in `/metrics/thanos-compact`) on `co-axm1-mon` with `--retention.resolution-raw=15d`, `--retention.resolution-5m=90d`, `--retention.resolution-1h=365d`.
-- [ ] Deploy **VictoriaLogs** (`:9428`, `-retentionPeriod=30d`, `-retention.maxDiskSpaceUsageBytes=8GiB`, data under `/logs/victorialogs`) on `co-axm1-mon`.
+- [ ] Deploy a single **Thanos Compactor** (`:10912`, `--wait`, scratch in `/metrics/thanos-compact`) on `co-axm1-mon` with `--retention.resolution-raw=30d`, `--retention.resolution-5m=180d`, `--retention.resolution-1h=400d`.
+- [ ] Deploy **VictoriaLogs** (`:9428`, `-retentionPeriod=365d`, `-retention.maxDiskSpaceUsageBytes=85GiB`, data under `/logs/victorialogs`) on `co-axm1-mon`.
 - [ ] Deploy **OpenTelemetry Collector Contrib** (`otelcol-contrib`, config in `/home/{{ container_user }}/.config/otelcol/config.yml`) on `co-axm1-mon` (gateway `:4317/:4318`) and `de-fsn1-mon` (lean forwarder).
 - [ ] Deploy **Alertmanager** (`:9093`, config in `/home/{{ container_user }}/.config/alertmanager/alertmanager.yml`) on `co-axm1-mon`, plus Prometheus alert rules for `>80%` usage on `/metrics`, `/logs`, `/home`, local TSDB size, Garage `observability` quota, and `thanos_compact_halted`.
 - [ ] Deploy **Perses** (bound explicitly to `:3000` to avoid Gatus `:8080` collision, config + dashboards-as-code in `/home/{{ container_user }}/.config/perses/`) on both `co-axm1-mon` and `de-fsn1-mon`, configured with `TZ=UTC` backend and `America/Bogota` UI timezone.

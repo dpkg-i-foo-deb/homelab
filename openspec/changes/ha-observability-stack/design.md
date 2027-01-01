@@ -37,12 +37,12 @@ Observed repository state:
         co-axm1-mon (10.0.7.10)               de-fsn1-mon (10.0.255.10)
         ├── Perses :3000 (active)             ├── Perses :3000 (active)
         ├── Gatus :8080                       ├── Gatus :8080
-        ├── Prometheus :9090 (3d / 4GB)       ├── Prometheus :9090 (2d / 1GB)
+        ├── Prometheus :9090 (14d / 15GB)     ├── Prometheus :9090 (2d / 1GB)
         ├── Thanos Sidecar :10901             ├── Thanos Sidecar :10901 (2h blocks -> Garage S3)
         ├── Thanos Query :10902 (internal)    └── OTel Collector (lean forwarder)
         ├── Thanos Store :10905 (reads S3)
         ├── Thanos Compactor :10912 (singleton, retention + downsampling)
-        ├── VictoriaLogs :9428 (30d / size cap)
+        ├── VictoriaLogs :9428 (365d / 85GiB)
         ├── OTel Collector :4317/:4318
         └── Alertmanager :9093
                   \                                        /
@@ -64,7 +64,7 @@ Rationale: Thanos Query is a raw PromQL API consumed only by Perses; publishing 
 ## Thanos Storage Model (No Own Database)
 
 Thanos does **not** run a database. Data lives in exactly two places:
-1. **Recent data (last 2–3 days):** Prometheus' own local TSDB on each site. Prometheus writes samples to disk and cuts an immutable **2-hour block**.
+1. **Recent data (last 2–14 days):** Prometheus' own local TSDB on each site. Prometheus writes samples to disk and cuts an immutable **2-hour block**.
 2. **Historical data (older than the local window):** As soon as a 2h block is cut, **Thanos Sidecar uploads it to the Garage `observability` bucket**. After the local retention window, Prometheus deletes its local copy; the S3 copy becomes the only copy.
 
 At query time, **Thanos Query** asks each Sidecar (recent data) and **Thanos Store Gateway** (historical data read directly from S3, with a small local index cache) and merges/deduplicates the results, so Perses sees one seamless timeline. **Thanos Compactor** (exactly one per bucket) merges small blocks into larger ones, produces 5m/1h downsampled copies for fast long-range queries, and **deletes blocks past retention**.
@@ -73,23 +73,23 @@ At query time, **Thanos Query** asks each Sidecar (recent data) and **Thanos Sto
 
 | Data store | Location | Time limit | Size limit | Enforced by |
 | --- | --- | --- | --- | --- |
-| Prometheus TSDB (`co-axm1`) | `/metrics/prometheus` | `3d` | `4GB` | `--storage.tsdb.retention.time` / `.size` |
+| Prometheus TSDB (`co-axm1`) | `/metrics/prometheus` (`40 GiB` volume) | `14d` | `15GB` | `--storage.tsdb.retention.time` / `.size` |
 | Prometheus TSDB (`de-fsn1`) | `prometheus_data` volume (`/home`) | `2d` | `1GB` | `--storage.tsdb.retention.time` / `.size` |
-| Thanos raw blocks | Garage `observability` | `15d` | bucket quota | `thanos compact --retention.resolution-raw=15d` |
-| Thanos 5m downsampled | Garage `observability` | `90d` | bucket quota | `--retention.resolution-5m=90d` |
-| Thanos 1h downsampled | Garage `observability` | `365d` | bucket quota | `--retention.resolution-1h=365d` |
+| Thanos raw blocks | Garage `observability` | `30d` | bucket quota | `thanos compact --retention.resolution-raw=30d` |
+| Thanos 5m downsampled | Garage `observability` | `180d` | bucket quota | `--retention.resolution-5m=180d` |
+| Thanos 1h downsampled | Garage `observability` | `400d` | bucket quota | `--retention.resolution-1h=400d` |
 | Garage `observability` bucket | both `db-01` (`rf=2`) | — | `10 GiB` hard quota | Garage Admin API v1 bucket quotas |
 | Thanos Compactor scratch | `/metrics/thanos-compact` | transient | fits `/metrics` | `--data-dir`, cleaned between runs |
 | Thanos Store index cache | `/metrics/thanos-store` | cache | small (`~100s MiB`) | rebuilt from S3 on demand |
-| VictoriaLogs | `/logs/victorialogs` | `30d` | `8GiB` (volume `10 GiB`) | `-retentionPeriod` / `-retention.maxDiskSpaceUsageBytes` |
+| VictoriaLogs | `/logs/victorialogs` (`100 GiB` volume) | `365d` | `85GiB` | `-retentionPeriod` / `-retention.maxDiskSpaceUsageBytes` |
 | Gatus | `gatus_data` | — | per-endpoint result/event caps | Gatus `storage` defaults |
 | Alertmanager / Perses | named volumes | silences/notification log only; dashboards in Git | tiny | built-in |
 | Journald (all containers) | `tmpfs:` | — | `SystemMaxUse=100M` | existing `roles/base` |
 
 **Notes:**
-- Downsampling in Thanos speeds up long-range queries but does **not** shrink storage by itself; space is reclaimed by the shorter raw retention (`15d`) while cheap 5m/1h copies keep long-range trends.
-- The `10 GiB` Garage quota is the hard backstop: if reached, Sidecar uploads fail (alerted) while Prometheus keeps scraping locally; `pgbackrest` keeps its remaining share of the `25 GiB` Garage capacity.
-- Grow `co-axm1-mon-metrics` from `10 GiB` to `20 GiB` so Prometheus (`4GB`), Compactor scratch (can temporarily reach a few GiB while merging blocks), and Store cache fit with ≥ `20%` headroom.
+- Downsampling in Thanos speeds up long-range queries but does **not** shrink storage by itself; space is reclaimed by the shorter raw retention (`30d`) while cheap 5m/1h copies keep 13 months of trends.
+- The `10 GiB` Garage quota is the hard backstop: if reached, Sidecar uploads fail (alerted) while Prometheus keeps scraping locally; `pgbackrest` keeps `15 GiB` of the `25 GiB` Garage capacity (since `de-fsn1-db-01` shares the same `rf=2` capacity).
+- Grow `co-axm1-mon-metrics` from `10 GiB` to **`40 GiB`** and `co-axm1-mon-logs` from `10 GiB` to **`100 GiB`** on `cube`'s 2 TB NVMe (`~120 GiB` net added, ~6% of drive). Keep scrapes at `15s`–`30s` and verbose debug logging off to protect the budget NVMe's TBW.
 - Alert rules: `node_filesystem_avail_bytes` < `20%` on `/metrics`, `/logs`, `/home`; `prometheus_tsdb_storage_blocks_bytes` approaching retention size; Garage bucket usage > `80%` of quota; `thanos_compact_halted == 1`.
 
 ### Memory Budget (`de-fsn1-mon`)
@@ -116,10 +116,10 @@ At query time, **Thanos Query** asks each Sidecar (recent data) and **Thanos Sto
 
 ### Mutable Data Paths
 - `co-axm1-mon`:
-  - `/metrics/prometheus` (Prometheus TSDB, `3d` / `4GB`; long-term in Garage S3)
+  - `/metrics/prometheus` (Prometheus TSDB, `14d` / `15GB`; long-term in Garage S3)
   - `/metrics/thanos-store` (Thanos Store index cache)
   - `/metrics/thanos-compact` (Thanos Compactor scratch)
-  - `/logs/victorialogs` (VictoriaLogs data, `30d` / `8GiB`)
+  - `/logs/victorialogs` (VictoriaLogs data, `365d` / `85GiB`)
   - Podman named volumes: `gatus_data`, `perses_data`, `alertmanager_data`
 - `de-fsn1-mon`:
   - Podman named volumes: `gatus_data`, `perses_data`, `prometheus_data` (`2d` / `1GB`; long-term in Garage S3)

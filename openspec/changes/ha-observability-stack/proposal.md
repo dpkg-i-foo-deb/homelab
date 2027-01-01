@@ -24,11 +24,11 @@ Replace the broken `monitoring.yml` Grafana/Loki/Promtail stack with an **Apache
   - `status.baremetalcloud.org` → Gatus (new `status_host: status`, added to `public_dns.yml` DNS-only, Blocky split-horizon, and both Caddy profiles).
   - `s3.baremetalcloud.org` → Garage (existing, reused by Thanos as its object store).
   - **Thanos Query, Thanos Store, Prometheus, VictoriaLogs, OTel Collector, and Alertmanager get no public hostname** — they are internal APIs consumed only by Perses/Prometheus over OVN (`hostvars[...]['ansible_host']`), keeping the PromQL/log APIs off the internet.
-- **Bounded Data Retention (no unbounded disk growth):** Every stateful component gets **both** a time limit and a hard size cap:
-  - Prometheus local TSDB: `co-axm1-mon` `3d` / `4GB`, `de-fsn1-mon` `2d` / `1GB` (`--storage.tsdb.retention.time` + `--storage.tsdb.retention.size`).
-  - Thanos Compactor (Garage bucket): raw `15d`, 5m downsampled `90d`, 1h downsampled `365d`.
-  - Garage `observability` bucket quota: hard `10 GiB` cap (Admin API v1 bucket quotas), leaving the rest of the `25 GiB` Garage capacity for `pgbackrest`.
-  - VictoriaLogs: `-retentionPeriod=30d` + `-retention.maxDiskSpaceUsageBytes` cap below the `10 GiB` `/logs` volume.
+- **Bounded Data Retention (1-year long-term, no unbounded disk growth):** Every stateful component gets **both** a time limit and a hard size cap:
+  - Prometheus local TSDB: `co-axm1-mon` `14d` / `15GB`, `de-fsn1-mon` `2d` / `1GB` (`--storage.tsdb.retention.time` + `--storage.tsdb.retention.size`).
+  - Thanos Compactor (Garage bucket): raw `30d`, 5m downsampled `180d`, 1h downsampled `400d` (13 months for year-over-year comparison).
+  - Garage `observability` bucket quota: hard `10 GiB` cap (Admin API v1 bucket quotas), leaving `15 GiB` of the `25 GiB` Garage capacity for `pgbackrest` on `de-fsn1-db-01`.
+  - VictoriaLogs (`co-axm1-mon` only): `-retentionPeriod=365d` + `-retention.maxDiskSpaceUsageBytes=85GiB` (inside a `100 GiB` `/logs` volume on `cube`'s 2 TB NVMe).
   - Gatus, Alertmanager, Perses: bounded by built-in result/event limits or Git-provisioned config only.
   - Alerts fire at `80%` usage for every volume, local TSDB, and the Garage bucket quota.
 - **Real Homelab Scrape Targets:**
@@ -50,6 +50,6 @@ Replace the broken `monitoring.yml` Grafana/Loki/Promtail stack with an **Apache
 ## Impact
 
 - **Ansible:** `ansible/playbooks/monitoring.yml`, `ansible/playbooks/reverse_proxy.yml` (Caddy `/metrics` + `perses.caddy.j2` + new `status.caddy.j2`), `ansible/playbooks/public_dns.yml` (DNS-only `status` record), `ansible/playbooks/group_vars/all.yml` (`status_host: status`), `ansible/playbooks/templates/blocky/config.yml.j2` (split-horizon `status`), `ansible/inventory/production/group_vars/monitoring_servers/`, `ansible/playbooks/templates/{perses,prometheus,thanos,victorialogs,otelcol,alertmanager,gatus,caddy}/`, plus role/playbook verification assertions.
-- **OpenTofu:** Audit `infra/environments/vps-hetzner/default/system-containers/monitoring.tofu` (verify RAM budget on `de-fsn1` without exceeding `7.6 GiB` physical RAM) and grow `co-axm1-mon-metrics` (`10 → 20 GiB`) in `infra/environments/cube-server/system-containers/monitoring.tofu` so Prometheus (`4GB` cap), Thanos Store cache, and Thanos Compactor scratch space fit with headroom.
+- **OpenTofu:** Audit `infra/environments/vps-hetzner/default/system-containers/monitoring.tofu` (verify RAM budget on `de-fsn1` without exceeding `7.6 GiB` physical RAM) and grow `co-axm1-mon-metrics` (`10 → 40 GiB`) and `co-axm1-mon-logs` (`10 → 100 GiB`) in `infra/environments/cube-server/system-containers/monitoring.tofu` on `cube`'s 2 TB NVMe.
 - **Garage S3:** Declarative `observability` access key + bucket permissions via Admin API v1 on `de-fsn1-db-01` / `co-axm1-db-01`.
 - **Docs:** Full `README.md` sync (all 7 surfaces) verified via `python3 scripts/check_readme_sync.py` before archiving/PR, plus `openspec/ROADMAP.md` updates.

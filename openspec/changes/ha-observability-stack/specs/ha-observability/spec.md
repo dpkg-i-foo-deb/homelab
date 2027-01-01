@@ -52,14 +52,14 @@ Public hostnames SHALL describe the function, not the tool: `metrics.baremetalcl
 
 ### Requirement: Bounded retention for every observability data store
 Every stateful observability component SHALL enforce both a time-based and a size-based limit so no disk or bucket grows unbounded:
-1. Prometheus local TSDB: `co-axm1-mon` `--storage.tsdb.retention.time=3d` + `--storage.tsdb.retention.size=4GB`; `de-fsn1-mon` `2d` + `1GB`.
-2. A single Thanos Compactor (singleton per bucket, on `co-axm1-mon`) SHALL apply `--retention.resolution-raw=15d`, `--retention.resolution-5m=90d`, `--retention.resolution-1h=365d` and delete expired blocks from the Garage `observability` bucket.
+1. Prometheus local TSDB: `co-axm1-mon` `--storage.tsdb.retention.time=14d` + `--storage.tsdb.retention.size=15GB`; `de-fsn1-mon` `2d` + `1GB`.
+2. A single Thanos Compactor (singleton per bucket, on `co-axm1-mon`) SHALL apply `--retention.resolution-raw=30d`, `--retention.resolution-5m=180d`, `--retention.resolution-1h=400d` and delete expired blocks from the Garage `observability` bucket.
 3. The Garage `observability` bucket SHALL have a declarative hard quota (`10 GiB`) set via Admin API v1.
-4. VictoriaLogs SHALL set `-retentionPeriod=30d` and `-retention.maxDiskSpaceUsageBytes` below the `/logs` volume size.
+4. VictoriaLogs SHALL set `-retentionPeriod=365d` and `-retention.maxDiskSpaceUsageBytes=85GiB` below the `100 GiB` `/logs` volume size.
 5. Alert rules SHALL fire when any observability volume, local TSDB, or the `observability` bucket quota exceeds `80%`.
 
 #### Scenario: Expired data is deleted automatically
-- **WHEN** metrics blocks exceed their resolution retention or logs exceed `30d` / the disk cap
+- **WHEN** metrics blocks exceed their resolution retention or logs exceed `365d` / `85GiB`
 - **THEN** the Thanos Compactor removes expired blocks from the bucket, VictoriaLogs drops old partitions, Prometheus prunes local blocks, and disk/bucket usage stays below the configured caps without manual intervention
 
 #### Scenario: Bucket quota protects pgBackRest capacity
