@@ -24,7 +24,10 @@
 
     - name: Read observability Garage bucket info
       ansible.builtin.uri:
-        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/bucket?globalAlias={{ hostvars[groups["monitoring_servers"][0]]["observability_s3_bucket"] | default("observability") }}'
+        url: >-
+          http://127.0.0.1:{{ garage_admin_port }}/v1/bucket?globalAlias={{
+            hostvars[groups["monitoring_servers"][0]]["observability_s3_bucket"] | default("observability")
+          }}
         method: GET
         headers:
           Authorization: 'Bearer {{ _mon_garage_admin_token }}'
@@ -35,6 +38,8 @@
       delegate_to: '{{ postgres_primary_host }}'
 
     - name: Enforce 10 GiB hard quota on Garage observability bucket
+      vars:
+        _obs_quota: '{{ hostvars[groups["monitoring_servers"][0]]["observability_s3_quota_bytes"] | default(10737418240) | int }}'
       ansible.builtin.uri:
         url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/bucket?id={{ _mon_obs_bucket.json.id }}'
         method: PUT
@@ -43,9 +48,9 @@
         body_format: json
         body:
           quotas:
-            maxSize: '{{ hostvars[groups["monitoring_servers"][0]]["observability_s3_quota_bytes"] | default(10737418240) | int }}'
+            maxSize: '{{ _obs_quota | int }}'
         status_code: [200]
-      when: ((_mon_obs_bucket.json.quotas.maxSize | default(0)) | int) != ((hostvars[groups["monitoring_servers"][0]]["observability_s3_quota_bytes"] | default(10737418240)) | int)
+      when: ((_mon_obs_bucket.json.quotas.maxSize | default(0)) | int) != (_obs_quota | int)
       no_log: true
       run_once: true
       delegate_to: '{{ postgres_primary_host }}'
@@ -293,8 +298,14 @@
     - name: Render site-local Prometheus configuration
       become: true
       vars:
-        prometheus_scrape_interval: "{{ prometheus_scrape_interval_primary if inventory_hostname == monitoring_primary_host else prometheus_scrape_interval_secondary }}"
-        prometheus_evaluation_interval: "{{ prometheus_scrape_interval_primary if inventory_hostname == monitoring_primary_host else prometheus_scrape_interval_secondary }}"
+        prometheus_scrape_interval: >-
+          {{ prometheus_scrape_interval_primary
+             if inventory_hostname == monitoring_primary_host
+             else prometheus_scrape_interval_secondary }}
+        prometheus_evaluation_interval: >-
+          {{ prometheus_scrape_interval_primary
+             if inventory_hostname == monitoring_primary_host
+             else prometheus_scrape_interval_secondary }}
         prometheus_external_labels:
           site: "{{ 'co-axm1' if inventory_hostname == monitoring_primary_host else 'de-fsn1' }}"
           replica: '{{ inventory_hostname }}'
@@ -325,8 +336,8 @@
             - '--storage.tsdb.path=/prometheus'
             - '--storage.tsdb.min-block-duration=2h'
             - '--storage.tsdb.max-block-duration=2h'
-            - "--storage.tsdb.retention.time={{ prometheus_retention_time_primary if inventory_hostname == monitoring_primary_host else prometheus_retention_time_secondary }}"
-            - "--storage.tsdb.retention.size={{ prometheus_retention_size_primary if inventory_hostname == monitoring_primary_host else prometheus_retention_size_secondary }}"
+            - '--storage.tsdb.retention.time={{ prometheus_retention_time_primary }}'
+            - '--storage.tsdb.retention.size={{ prometheus_retention_size_primary }}'
             - '--web.listen-address=0.0.0.0:{{ prometheus_port }}'
             - '--web.enable-lifecycle'
           file_mounts:
@@ -718,10 +729,19 @@
       register: _prom_flags
 
     - name: Verify Prometheus retention time and size flags
+      vars:
+        _expected_ret_time: >-
+          {{ prometheus_retention_time_primary
+             if inventory_hostname == monitoring_primary_host
+             else prometheus_retention_time_secondary }}
+        _expected_ret_size: >-
+          {{ prometheus_retention_size_primary
+             if inventory_hostname == monitoring_primary_host
+             else prometheus_retention_size_secondary }}
       ansible.builtin.assert:
         that:
-          - _prom_flags.json.data['storage.tsdb.retention.time'] == (prometheus_retention_time_primary if inventory_hostname == monitoring_primary_host else prometheus_retention_time_secondary)
-          - _prom_flags.json.data['storage.tsdb.retention.size'] == (prometheus_retention_size_primary if inventory_hostname == monitoring_primary_host else prometheus_retention_size_secondary)
+          - _prom_flags.json.data['storage.tsdb.retention.time'] == _expected_ret_time
+          - _prom_flags.json.data['storage.tsdb.retention.size'] == _expected_ret_size
         fail_msg: 'Prometheus retention flags do not match expected bounded retention settings.'
 
     - name: Assert primary-only services (Thanos Query, VictoriaLogs, Alertmanager) respond healthy
