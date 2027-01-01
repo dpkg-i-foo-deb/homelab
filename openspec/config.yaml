@@ -15,10 +15,10 @@ context: |
 
 rules:
   tasks:
-    - Include updating affected README.md Mermaid diagram(s) and reference tables when a change modifies networks, subnets, OVN peerings, incus_network_forward rules, hypervisors, containers, services, DNS routing, or CI/CD workflows.
+    - Include explicit per-section tasks to update README.md (Architecture at a Glance table, Sections 1–4 Mermaid diagrams, and all reference tables) whenever a change modifies networks, subnets, OVN peerings, incus_network_forward rules, hypervisors, containers, services, DNS routing, or CI/CD workflows, plus a final verification task running `python3 scripts/check_readme_sync.py`.
     - Declare all persistent configuration and cluster bootstrapping through OpenTofu or Ansible (never prescribe manual state-mutating commands when a declarative module/API exists; flag any unavoidable emergency bootstrap step with an explicit follow-up automation task and drift assertion).
 
 operations:
   archive:
     guidance:
-      - Confirm affected README.md Mermaid diagram(s) and reference tables are updated before archiving an architecture-affecting change.
+      - Run `python3 scripts/check_readme_sync.py` and confirm zero drift across all README.md Mermaid diagrams (Sections 1–4), Architecture at a Glance table, and reference tables (Networks & Subnets, Active Containers & Services, Active incus_network_forward Rules) — including exact host count from hosts.yaml and all local/remote OVN peerings from OpenTofu — BEFORE archiving or opening a PR.
