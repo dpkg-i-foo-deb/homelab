@@ -1,11 +1,11 @@
 ---
-- name: Resolve home directory for Quadlet verification
+- name: Ensure home directory is resolved for Quadlet verification
   ansible.builtin.getent:
     database: passwd
     key: "{{ quadlet_service_definition.user }}"
   register: quadlet_verify_passwd
 
-- name: Read generated Quadlet unit for {{ quadlet_service_definition.name }}
+- name: Ensure generated Quadlet unit is read for {{ quadlet_service_definition.name }}
   become: true
   ansible.builtin.slurp:
     src: >-
@@ -14,10 +14,16 @@
       }}.container
   register: quadlet_verify_unit_raw
 
-- name: Assert Quadlet unit declares AutoUpdate= for {{ quadlet_service_definition.name }}
+- name: Ensure Quadlet unit AutoUpdate configuration is valid for {{ quadlet_service_definition.name }}
+  vars:
+    quadlet_verify_text: "{{ quadlet_verify_unit_raw.content | b64decode }}"
+    quadlet_verify_strategy: "{{ quadlet_service_definition.auto_update_strategy | default(default_auto_update_strategy) }}"
   ansible.builtin.assert:
     that:
-      - "'AutoUpdate=' in (quadlet_verify_unit_raw.content | b64decode)"
+      - (quadlet_verify_strategy == 'none') or ("AutoUpdate=" ~ quadlet_verify_strategy in quadlet_verify_text)
+      - (quadlet_verify_strategy != 'registry') or ("@sha256:" not in quadlet_service_definition.image)
     fail_msg: >-
-      Quadlet unit for {{ quadlet_service_definition.name }} on
-      {{ inventory_hostname }} is missing AutoUpdate=.
+      Invalid Quadlet AutoUpdate configuration for {{ quadlet_service_definition.name }}
+      on {{ inventory_hostname }}: strategy={{ quadlet_verify_strategy }},
+      image={{ quadlet_service_definition.image }}.
+      Digest-pinned images (@sha256:) cannot use AutoUpdate=registry.
