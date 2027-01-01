@@ -28,7 +28,7 @@ Termix's Hosts Config plugin forbids reading files from `/app/data`. We store bo
 - Avoids storing a private key in git or Ansible Vault.
 - `community.crypto` is not in `requirements.yml`, so we invoke `ssh-keygen` with list-form `argv:` and `creates:` for strict idempotency.
 - Because the rootless Podman Quadlet runs container UID `0` mapped to host user `bmc`, a host-owned `0600` private key (`bmc:bmc`) is readable directly by Termix inside the container.
-- Only the `.pub` file is read via `ansible.builtin.slurp` and distributed to `{{ container_user | default('bmc') }}` across `hosts: all` using `ansible.posix.authorized_key` (`exclusive: false` so existing admin/CI keys are untouched).
+- Only the `.pub` file is read by `ansible/playbooks/base.yml` (`delegate_to: de-fsn1-remote`, `run_once: true`) and distributed **strictly to `bmc`** across `hosts: all` using `ansible.posix.authorized_key` (`exclusive: false` so existing admin/CI keys are untouched until all keys are declared in Ansible). `remote.yml` does **not** push SSH keys to other hosts.
 
 ### 3. Dynamic folder & host generation from Ansible inventory
 `hosts.yaml.j2` iterates `groups['all'] | sort` and maps each host to its primary functional group using a deterministic priority table (`hypervisors` → `Hypervisors`, `bastions` → `Bastions`, `remote_access_servers` → `Remote Access`, etc.), producing folders like `co-axm1 / Data` and `de-fsn1 / Reverse Proxy`.
@@ -44,7 +44,7 @@ Termix's Hosts Config plugin forbids reading files from `/app/data`. We store bo
 - `ssh_public_key` (OpenTofu `.tfvars` on `bastion`, not in repo) → pushed via `cloud-init/generic.yml.tftpl` to `bmc` and `ansible` on system containers.
 - `ssh_automation_key` (OpenTofu `.tfvars` on `bastion`, not in repo) → pushed via `cloud-init/generic.yml.tftpl` to `bmc` and `ansible` on system containers.
 - `ansible/playbooks/files/woodpecker/woodpecker-deploy-key.pub` → pushed via `ansible/playbooks/base.yml` to `ansible` on all 22 hosts (`exclusive: false`).
-- `remote_access_ed25519.pub` → generated on `de-fsn1-remote` and pushed via `ansible/playbooks/remote.yml` to `bmc` only on all 22 hosts (`exclusive: false`).
+- `remote_access_ed25519.pub` → generated on `de-fsn1-remote` (`remote.yml`) and pushed via `ansible/playbooks/base.yml` (`tags: [ssh-keys]`) to `bmc` only on all 22 hosts (`exclusive: false`).
 - Hypervisors (`co-axm1-hv-01`, `de-fsn1-hv-01`) are not provisioned via `cloud-init/generic.yml.tftpl`, so their existing `authorized_keys` are not yet declared in IaC. Enforcing `exclusive: true` before declaring all of these keys in Ansible would lock out personal SSH, automation, and hypervisor access.
 
 ## Risks / Trade-offs

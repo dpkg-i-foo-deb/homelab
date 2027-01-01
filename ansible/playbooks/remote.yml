@@ -62,33 +62,6 @@
         group: '{{ container_user }}'
         mode: '0644'
 
-    - name: Check remote-access SSH public key state
-      become: true
-      tags:
-        - termix-hosts
-        - ssh-keys
-      ansible.builtin.stat:
-        path: '{{ termix_remote_access_key }}.pub'
-      register: _termix_pubkey_stat
-
-    - name: Read remote-access SSH public key
-      become: true
-      tags:
-        - termix-hosts
-        - ssh-keys
-      when: _termix_pubkey_stat.stat.exists
-      ansible.builtin.slurp:
-        src: '{{ termix_remote_access_key }}.pub'
-      register: _termix_pubkey_slurp
-
-    - name: Publish remote-access SSH public key as host fact
-      tags:
-        - termix-hosts
-        - ssh-keys
-      when: _termix_pubkey_stat.stat.exists
-      ansible.builtin.set_fact:
-        termix_remote_access_pubkey: '{{ _termix_pubkey_slurp.content | b64decode | trim }}'
-
     - name: Ensure Termix dynamic hosts.yaml is rendered from Ansible inventory
       become: true
       tags:
@@ -215,18 +188,3 @@
       tags:
         - verify
       when: not ansible_check_mode
-
-- name: Authorize dedicated remote-access SSH public key on managed hosts
-  hosts: all
-  tags:
-    - termix-hosts
-    - ssh-keys
-  tasks:
-    - name: Ensure remote-access SSH public key is authorized only for bmc
-      become: true
-      when: hostvars['de-fsn1-remote'].termix_remote_access_pubkey is defined
-      ansible.posix.authorized_key:
-        user: bmc
-        state: present
-        exclusive: false
-        key: "{{ hostvars['de-fsn1-remote'].termix_remote_access_pubkey }}"

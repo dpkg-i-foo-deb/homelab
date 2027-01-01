@@ -11,12 +11,45 @@
 
 - name: Configure SSH keys
   hosts: all
+  tags:
+    - ssh-keys
+  vars:
+    remote_access_pubkey_path: '/home/bmc/.config/termix/remote_access_ed25519.pub'
   tasks:
     - name: Ensure CI/CD SSH key is authorized for Ansible account
-      tags:
-        - ssh-keys
       become: true
       ansible.posix.authorized_key:
         user: "{{ ansible_user }}"
         state: present
+        exclusive: false
         key: "{{ lookup('file', 'files/woodpecker/woodpecker-deploy-key.pub') }}"
+
+    - name: Check dedicated remote-access SSH public key on de-fsn1-remote
+      become: true
+      delegate_to: de-fsn1-remote
+      run_once: true
+      check_mode: false
+      ansible.builtin.stat:
+        path: '{{ remote_access_pubkey_path }}'
+      register: _remote_access_pubkey_stat
+
+    - name: Read dedicated remote-access SSH public key from de-fsn1-remote
+      become: true
+      delegate_to: de-fsn1-remote
+      run_once: true
+      check_mode: false
+      when: _remote_access_pubkey_stat.stat.exists
+      ansible.builtin.slurp:
+        src: '{{ remote_access_pubkey_path }}'
+      register: _remote_access_pubkey_slurp
+
+    # NOTE: Keep exclusive: false until ssh_public_key, ssh_automation_key (OpenTofu
+    # .tfvars), and hypervisor admin keys are explicitly declared in Ansible.
+    - name: Ensure dedicated remote-access SSH key is authorized only for bmc
+      become: true
+      when: _remote_access_pubkey_stat.stat.exists
+      ansible.posix.authorized_key:
+        user: bmc
+        state: present
+        exclusive: false
+        key: '{{ _remote_access_pubkey_slurp.content | b64decode | trim }}'
