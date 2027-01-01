@@ -3,140 +3,123 @@
   hosts: data_servers
   any_errors_fatal: true
   tasks:
-    - name: Read Garage admin token on primary datastore node
-      become: true
-      ansible.builtin.slurp:
-        src: '{{ garage_config_dir }}/garage.toml'
-      register: _mon_garage_toml
-      no_log: true
-      run_once: true
-      delegate_to: '{{ postgres_primary_host }}'
+    - name: Ensure observability Garage bucket quota and key exist on primary datastore node
+      when: inventory_hostname == postgres_primary_host
+      block:
+        - name: Ensure Garage admin token is read from primary datastore node
+          become: true
+          ansible.builtin.slurp:
+            src: '{{ garage_config_dir }}/garage.toml'
+          register: _mon_garage_toml
+          no_log: true
 
-    - name: Parse Garage admin token in memory
-      ansible.builtin.set_fact:
-        _mon_garage_admin_token: >-
-          {{ (_mon_garage_toml.content | b64decode)
-             | regex_search('(?m)^admin_token\s*=\s*"([^"]+)"', '\1')
-             | first }}
-      no_log: true
-      run_once: true
-      delegate_to: '{{ postgres_primary_host }}'
+        - name: Ensure Garage admin token is parsed in memory
+          ansible.builtin.set_fact:
+            _mon_garage_admin_token: >-
+              {{ (_mon_garage_toml.content | b64decode)
+                 | regex_search('(?m)^admin_token\s*=\s*"([^"]+)"', '\1')
+                 | first }}
+          no_log: true
 
-    - name: Read observability Garage bucket info
-      ansible.builtin.uri:
-        url: >-
-          http://127.0.0.1:{{ garage_admin_port }}/v1/bucket?globalAlias={{
-            hostvars[groups["monitoring_servers"][0]]["observability_s3_bucket"] | default("observability")
-          }}
-        method: GET
-        headers:
-          Authorization: 'Bearer {{ _mon_garage_admin_token }}'
-        status_code: [200]
-      register: _mon_obs_bucket
-      no_log: true
-      run_once: true
-      delegate_to: '{{ postgres_primary_host }}'
+        - name: Ensure observability Garage bucket info is read
+          ansible.builtin.uri:
+            url: >-
+              http://127.0.0.1:{{ garage_admin_port }}/v1/bucket?globalAlias={{
+                hostvars[groups["monitoring_servers"][0]]["observability_s3_bucket"] | default("observability")
+              }}
+            method: GET
+            headers:
+              Authorization: 'Bearer {{ _mon_garage_admin_token }}'
+            status_code: [200]
+          register: _mon_obs_bucket
+          no_log: true
 
-    - name: Enforce 10 GiB hard quota on Garage observability bucket
-      vars:
-        _obs_quota: '{{ hostvars[groups["monitoring_servers"][0]]["observability_s3_quota_bytes"] | default(10737418240) | int }}'
-      ansible.builtin.uri:
-        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/bucket?id={{ _mon_obs_bucket.json.id }}'
-        method: PUT
-        headers:
-          Authorization: 'Bearer {{ _mon_garage_admin_token }}'
-        body_format: json
-        body:
-          quotas:
-            maxSize: '{{ _obs_quota | int }}'
-        status_code: [200]
-      when: ((_mon_obs_bucket.json.quotas.maxSize | default(0)) | int) != (_obs_quota | int)
-      no_log: true
-      run_once: true
-      delegate_to: '{{ postgres_primary_host }}'
+        - name: Ensure 10 GiB hard quota is set on Garage observability bucket
+          vars:
+            _obs_quota: '{{ hostvars[groups["monitoring_servers"][0]]["observability_s3_quota_bytes"] | default(10737418240) | int }}'
+          ansible.builtin.uri:
+            url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/bucket?id={{ _mon_obs_bucket.json.id }}'
+            method: PUT
+            headers:
+              Authorization: 'Bearer {{ _mon_garage_admin_token }}'
+            body_format: json
+            body:
+              quotas:
+                maxSize: '{{ _obs_quota | int }}'
+            status_code: [200]
+          when: ((_mon_obs_bucket.json.quotas.maxSize | default(0)) | int) != (_obs_quota | int)
+          no_log: true
 
-    - name: List existing Garage access keys
-      ansible.builtin.uri:
-        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/key?list'
-        method: GET
-        headers:
-          Authorization: 'Bearer {{ _mon_garage_admin_token }}'
-        status_code: [200]
-      register: _mon_key_list
-      no_log: true
-      run_once: true
-      delegate_to: '{{ postgres_primary_host }}'
+        - name: Ensure existing Garage access keys are listed
+          ansible.builtin.uri:
+            url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/key?list'
+            method: GET
+            headers:
+              Authorization: 'Bearer {{ _mon_garage_admin_token }}'
+            status_code: [200]
+          register: _mon_key_list
+          no_log: true
 
-    - name: Resolve existing observability Garage key ID if present
-      ansible.builtin.set_fact:
-        _mon_existing_key_id: >-
-          {{ (_mon_key_list.json | default([]))
-             | selectattr('name', 'equalto', 'observability')
-             | map(attribute='id') | list | first | default('') }}
-      run_once: true
-      delegate_to: '{{ postgres_primary_host }}'
+        - name: Ensure existing observability Garage key ID is resolved if present
+          ansible.builtin.set_fact:
+            _mon_existing_key_id: >-
+              {{ (_mon_key_list.json | default([]))
+                 | selectattr('name', 'equalto', 'observability')
+                 | map(attribute='id') | list | first | default('') }}
 
-    - name: Fetch existing observability Garage key secret
-      ansible.builtin.uri:
-        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/key?id={{ _mon_existing_key_id }}&showSecretKey=true'
-        method: GET
-        headers:
-          Authorization: 'Bearer {{ _mon_garage_admin_token }}'
-        status_code: [200]
-      register: _mon_key_existing
-      when: _mon_existing_key_id | length > 0
-      no_log: true
-      run_once: true
-      delegate_to: '{{ postgres_primary_host }}'
+        - name: Ensure existing observability Garage key secret is fetched
+          ansible.builtin.uri:
+            url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/key?id={{ _mon_existing_key_id }}&showSecretKey=true'
+            method: GET
+            headers:
+              Authorization: 'Bearer {{ _mon_garage_admin_token }}'
+            status_code: [200]
+          register: _mon_key_existing
+          when: _mon_existing_key_id | length > 0
+          no_log: true
 
-    - name: Create observability Garage access key when missing
-      ansible.builtin.uri:
-        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/key'
-        method: POST
-        headers:
-          Authorization: 'Bearer {{ _mon_garage_admin_token }}'
-        body_format: json
-        body:
-          name: 'observability'
-        status_code: [200]
-      register: _mon_key_created
-      when: _mon_existing_key_id | length == 0
-      no_log: true
-      run_once: true
-      delegate_to: '{{ postgres_primary_host }}'
+        - name: Ensure observability Garage access key is present
+          ansible.builtin.uri:
+            url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/key'
+            method: POST
+            headers:
+              Authorization: 'Bearer {{ _mon_garage_admin_token }}'
+            body_format: json
+            body:
+              name: 'observability'
+            status_code: [200]
+          register: _mon_key_created
+          when: _mon_existing_key_id | length == 0
+          no_log: true
 
-    - name: Store resolved observability Garage S3 credentials
-      ansible.builtin.set_fact:
-        _mon_s3_key_id: >-
-          {{ _mon_key_created.json.accessKeyId
-             if (_mon_existing_key_id | length == 0)
-             else _mon_key_existing.json.accessKeyId }}
-        _mon_s3_key_secret: >-
-          {{ _mon_key_created.json.secretAccessKey
-             if (_mon_existing_key_id | length == 0)
-             else _mon_key_existing.json.secretAccessKey }}
-      no_log: true
-      run_once: true
-      delegate_to: '{{ postgres_primary_host }}'
+        - name: Ensure resolved observability Garage S3 credentials are stored
+          ansible.builtin.set_fact:
+            _mon_s3_key_id: >-
+              {{ _mon_key_created.json.accessKeyId
+                 if (_mon_existing_key_id | length == 0)
+                 else _mon_key_existing.json.accessKeyId }}
+            _mon_s3_key_secret: >-
+              {{ _mon_key_created.json.secretAccessKey
+                 if (_mon_existing_key_id | length == 0)
+                 else _mon_key_existing.json.secretAccessKey }}
+          no_log: true
 
-    - name: Grant observability key read/write/owner on observability bucket
-      ansible.builtin.uri:
-        url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/bucket/allow'
-        method: POST
-        headers:
-          Authorization: 'Bearer {{ _mon_garage_admin_token }}'
-        body_format: json
-        body:
-          bucketId: '{{ _mon_obs_bucket.json.id }}'
-          accessKeyId: '{{ _mon_s3_key_id }}'
-          permissions:
-            read: true
-            write: true
-            owner: true
-        status_code: [200]
-      no_log: true
-      run_once: true
-      delegate_to: '{{ postgres_primary_host }}'
+        - name: Ensure observability key has read/write/owner on observability bucket
+          ansible.builtin.uri:
+            url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/bucket/allow'
+            method: POST
+            headers:
+              Authorization: 'Bearer {{ _mon_garage_admin_token }}'
+            body_format: json
+            body:
+              bucketId: '{{ _mon_obs_bucket.json.id }}'
+              accessKeyId: '{{ _mon_s3_key_id }}'
+              permissions:
+                read: true
+                write: true
+                owner: true
+            status_code: [200]
+          no_log: true
 
 - name: Deploy common zero-paywall observability stack on all monitoring nodes
   hosts: monitoring_servers
