@@ -7,7 +7,7 @@ monitoring_config_base: '/home/{{ container_user }}/.config'
 
 # Images (mirrored via Zot registry from quay.io / ghcr.io — zero Docker Hub dependencies)
 gatus_image: '{{ registry_host }}.{{ internet_host }}/ghcr/twin/gatus:stable'
-perses_image: '{{ registry_host }}.{{ internet_host }}/ghcr/perses/perses:latest'
+perses_image: '{{ registry_host }}.{{ internet_host }}/quay/persesdev/perses:latest'
 prometheus_image: '{{ registry_host }}.{{ internet_host }}/quay/prometheus/prometheus:latest'
 thanos_image: '{{ registry_host }}.{{ internet_host }}/quay/thanos/thanos:v0.42.4'
 victorialogs_image: '{{ registry_host }}.{{ internet_host }}/ghcr/victoriametrics/victoria-logs:latest'
