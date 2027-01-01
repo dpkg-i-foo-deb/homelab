@@ -5,7 +5,7 @@ The observability stack SHALL use strictly permissive, zero-paywall FOSS compone
 
 #### Scenario: Stack components and licenses comply with homelab constraints
 - **WHEN** `ansible/playbooks/monitoring.yml` converges
-- **THEN** active services are Perses, Prometheus, Thanos (`sidecar`, `query`, `store`), VictoriaLogs, OpenTelemetry Collector Contrib, Alertmanager, and Gatus — zero Grafana/Loki/Promtail units remain running or enabled
+- **THEN** active services are Perses, Prometheus, Thanos (`sidecar`, `query`, `store`, `compact`), VictoriaLogs, OpenTelemetry Collector Contrib, Alertmanager, and Gatus — zero Grafana/Loki/Promtail units remain running or enabled
 
 ### Requirement: Multi-site HA visualization and metrics federation via Garage S3
 Perses SHALL run active-active on both `co-axm1-mon` (`10.0.7.10:3000`) and `de-fsn1-mon` (`10.0.255.10:3000`) behind both site Caddy proxies at `https://metrics.baremetalcloud.org` using `lb_policy first` local-first failover and dashboards-as-code provisioned from Git. Prometheus SHALL scrape each site locally (`co-axm1` on `co-axm1-mon`, `de-fsn1` on `de-fsn1-mon`) with Thanos Sidecar uploading 2h blocks over HTTPS (`https://s3.baremetalcloud.org`) to the Garage `observability` bucket, while Thanos Query and Thanos Store on `co-axm1-mon` deduplicate live and historical series.
@@ -42,3 +42,26 @@ All persistent configuration files for observability services (`gatus`, `prometh
 #### Scenario: Config paths comply with XDG and host memory stays un-overcommitted
 - **WHEN** `monitoring.yml` and OpenTofu configs are audited
 - **THEN** every observability service config file is mounted from `/home/bmc/.config/<service>/`, and `python3 scripts/audit_tofu_limits.py` confirms `de-fsn1-mon` fits safely within `de-fsn1` physical RAM
+
+### Requirement: Tool-agnostic public hostnames and internal-only backend APIs
+Public hostnames SHALL describe the function, not the tool: `metrics.baremetalcloud.org` SHALL serve Perses and `status.baremetalcloud.org` SHALL serve Gatus, each behind both Caddy proxies with `lb_policy first` local-first failover, declared as DNS-only records in `ansible/playbooks/public_dns.yml`, and mapped in Blocky split-horizon. Thanos (Query, Store, Sidecar, Compactor), Prometheus, VictoriaLogs, OpenTelemetry Collector, and Alertmanager SHALL NOT receive public hostnames or Caddy vhosts; they SHALL be reached only over OVN by internal address. Thanos SHALL reuse the existing `s3.baremetalcloud.org` endpoint as its object store.
+
+#### Scenario: Only function-named endpoints are published
+- **WHEN** `public_dns.yml` and `reverse_proxy.yml` converge
+- **THEN** `metrics` and `status` A records exist with `proxied: false`, and no DNS record or Caddy vhost named after `thanos`, `prometheus`, `victorialogs`, `loki`, `grafana`, `otel`, or `alertmanager` exists
+
+### Requirement: Bounded retention for every observability data store
+Every stateful observability component SHALL enforce both a time-based and a size-based limit so no disk or bucket grows unbounded:
+1. Prometheus local TSDB: `co-axm1-mon` `--storage.tsdb.retention.time=3d` + `--storage.tsdb.retention.size=4GB`; `de-fsn1-mon` `2d` + `1GB`.
+2. A single Thanos Compactor (singleton per bucket, on `co-axm1-mon`) SHALL apply `--retention.resolution-raw=15d`, `--retention.resolution-5m=90d`, `--retention.resolution-1h=365d` and delete expired blocks from the Garage `observability` bucket.
+3. The Garage `observability` bucket SHALL have a declarative hard quota (`10 GiB`) set via Admin API v1.
+4. VictoriaLogs SHALL set `-retentionPeriod=30d` and `-retention.maxDiskSpaceUsageBytes` below the `/logs` volume size.
+5. Alert rules SHALL fire when any observability volume, local TSDB, or the `observability` bucket quota exceeds `80%`.
+
+#### Scenario: Expired data is deleted automatically
+- **WHEN** metrics blocks exceed their resolution retention or logs exceed `30d` / the disk cap
+- **THEN** the Thanos Compactor removes expired blocks from the bucket, VictoriaLogs drops old partitions, Prometheus prunes local blocks, and disk/bucket usage stays below the configured caps without manual intervention
+
+#### Scenario: Bucket quota protects pgBackRest capacity
+- **WHEN** the `observability` bucket reaches its `10 GiB` quota
+- **THEN** Garage rejects further observability uploads (alerting fires), local Prometheus keeps scraping, and `pgbackrest` backups retain their remaining Garage capacity
