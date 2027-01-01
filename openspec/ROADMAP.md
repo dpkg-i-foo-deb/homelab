@@ -74,7 +74,13 @@ Central, vendor-neutral backlog of future OpenSpec proposals and maintenance tas
 - [ ] **Deploy a FOSS software-release notification tool** — notify when upstream container images or homelab software publish major releases or security fixes (e.g., DIUN, Renovate, or a lightweight self-hosted FOSS release watcher — no Kubernetes).
 - [x] **Deploy Garage S3-compatible distributed object storage (no Kubernetes, no paywalls)** — AGPL-3.0, deployed across `co-axm1-db-01` and `de-fsn1-db-01` (`rf=2`, Admin API v1 IaC bootstrap, `https://s3.baremetalcloud.org` behind Caddy local-first failover + Coraza WAF + DNS-only Cloudflare). *(Completed in [`2026-12-31-ha-distributed-datastore`](changes/archive/2026-12-31-ha-distributed-datastore/tasks.md).)*
 - [ ] **Re-deploy zero-paywall observability stack (metrics, logs, traces, Perses)** — replace stale `monitoring.yml` targets (`192.168.8.4`, old proxy hostnames, localhost-only Caddy `:2019`) with **Prometheus + Thanos** (Apache-2.0, Garage S3 backend) + **OpenTelemetry Collector** (Apache-2.0) + logs/traces storage + **Perses** (CNCF Apache-2.0, dashboards-as-code, zero paywalls). Include dashboards/metrics tracking actual **`wg-ovn` WireGuard VPN** bandwidth, packet counts, and utilization across both sites. *(Origin: `linux-bridge-2-ovn`)*
-- [ ] **Build dedicated Perses monitoring dashboards (incl. hardware & disk health)** — follow-up change after `ha-observability-stack` is live to author curated dashboards-as-code covering cluster/service health, networking, and a dedicated **hardware / disk dashboard** (SMART/NVMe wear, drive temperatures, I/O latency/throughput, `tmpfs` & ZFS/ext4/volume utilization, especially watching `co-axm1-hv-01`'s budget 2 TB NVMe).
+- [ ] **Build dedicated Perses monitoring dashboards (metrics, hardware & logs)** — follow-up change after `ha-observability-stack` is live to author curated dashboards-as-code covering:
+  - **Native Incus metrics** dashboard (using Incus `/1.0/metrics` across both hypervisors).
+  - **Full WireGuard** dashboard (`wg-ovn` and `wg-rescue` peers, handshakes, throughput, drops, and errors).
+  - **Full `node_exporter`** dashboard (CPU, memory, load, network, filesystem, and host health across all nodes).
+  - **Per-hypervisor storage** dashboard (SMART/NVMe wear, drive temperatures, I/O latency/throughput, `tmpfs` and LVM/ext4/volume utilization on `co-axm1-hv-01` and `de-fsn1-hv-01`, especially watching the budget 2 TB NVMe).
+  - **System logs per machine** dashboard (centralized VictoriaLogs query view filtered per host).
+  - **Quadlet / container logs per machine** dashboard (centralized VictoriaLogs query view filtered per host and Podman Quadlet unit).
 
 ## Applications & Storage
 
