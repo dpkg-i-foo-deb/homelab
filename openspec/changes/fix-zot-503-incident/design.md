@@ -14,13 +14,16 @@
   - `co-axm1-reg` (`registry`): `4 vCPUs (80%)`, `10 GiB RAM`, `/var/lib/registry` (`40 GiB`).
   - `de-fsn1-reg` (`registry`): `2 vCPUs (50%)`, **`1024 MiB RAM`**.
 
-## Root Cause Hypotheses (To Confirm Live)
-- **H1 (OOM / crash on Zot):** `de-fsn1-reg` (`1024 MiB`) and/or `co-axm1-reg` hit memory exhaustion (e.g., Trivy CVE DB + concurrent pulls + `onDemand` sync) and restarted or stalled.
-- **H2 (Disk exhaustion on registry volume):** `/var/lib/registry` or `/home` filled up during recent observability pulls (`prometheus`, `thanos`, `otelcol`, `victorialogs`, `alertmanager`).
-- **H3 (Caddy health check tripped during slow `onDemand` sync / stall):** Caddy returns `503` when both upstreams fail `health_uri /v2/` within `health_timeout 5s`.
-- **H4 (Upstream `ghcr.io` / network / Zot `onDemand` error returning 503):** Zot itself returned `503` while trying to sync `ghcr/perses/perses:latest`.
+## Confirmed Root Cause (2026-12-31, `co-axm1-reg` & `de-fsn1-reg`)
 
-## Read-Only Diagnostic Flow (No `jq`)
-1. Check `zot` service status, restart count, memory, disk, and last 60 journal lines on **both** `registry` containers (`co-axm1` and `de-fsn1`).
-2. Probe Zot `/v2/` directly from inside each `registry` container (bypassing Caddy).
-3. Inspect the tail of `/var/log/caddy/zot.log` on `reverse-proxy` on both sites for `perses` / `503`.
+**Both Zot instances are completely healthy** (`ActiveState=active`, `NRestarts=0`, `direct /v2/ HTTP 401`, `de-fsn1-reg` has `726 MiB` available RAM and `19G` free disk).
+
+The `HTTP 503 Service Unavailable` came from Zot translating an upstream `onDemand` sync failure:
+```text
+failed to request manifest head ghcr.io/perses/perses:latest: unauthorized
+on-demand image sync failed: unauthorized access. check credentials
+```
+
+- **Actual cause:** `ghcr.io/perses/perses` does **not** exist. Per `github.com/perses/perses`, official Perses images are published on **`quay.io/persesdev/perses`** (and Docker Hub `persesdev/perses`).
+- **Resolution:** Fix `perses_image` in `ha-observability-stack` (`monitoring_servers/vars.yml`) to `{{ registry_host }}.{{ internet_host }}/quay/persesdev/perses:latest`. No Zot config, resource, or Caddy change is needed.
+- *(Side observation: Zot's Trivy CVE scanner logs `warn: skipping missing child while scanning image index` for non-local multi-arch manifests such as `arm64`; this is harmless when Zot only pulls `amd64` on demand.)*
