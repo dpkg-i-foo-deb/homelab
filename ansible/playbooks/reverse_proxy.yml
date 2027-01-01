@@ -211,9 +211,16 @@
   tags:
     - public-caddy-deploy
   tasks:
-    - name: Wait a minute for home server reverse proxy to initialize
-      ansible.builtin.pause:
-        seconds: 60
+    - name: Ensure home server reverse proxy is responding before configuring VPS proxy
+      ansible.builtin.uri:
+        url: >-
+          http://{{ hostvars['co-axm1-proxy']['ansible_host'] }}:{{ caddy_metrics_port | default(9180) }}/metrics
+        status_code: [200]
+        timeout: 5
+      register: _co_caddy_ready
+      retries: 12
+      delay: 5
+      until: _co_caddy_ready.status == 200
 
     - name: Deploy Caddy on public internet VPS
       ansible.builtin.import_role:

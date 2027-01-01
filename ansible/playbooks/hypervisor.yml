@@ -5,7 +5,7 @@
       ansible.builtin.import_role:
         name: dpkg_i_foo_deb.homelab.incus_server
 
-    - name: Install prometheus-node-exporter for host and WireGuard metrics
+    - name: Ensure prometheus-node-exporter is installed for host and WireGuard metrics
       become: true
       ansible.builtin.apt:
         name: prometheus-node-exporter
