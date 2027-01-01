@@ -1,0 +1,43 @@
+# Ansible managed: {{ ansible_managed }}
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:{{ otelcol_grpc_port }}
+      http:
+        endpoint: 0.0.0.0:{{ otelcol_http_port }}
+
+processors:
+  batch:
+    timeout: 5s
+    send_batch_size: 512
+
+exporters:
+{% if inventory_hostname == monitoring_primary_host %}
+  otlphttp/victorialogs:
+    logs_endpoint: http://127.0.0.1:{{ victorialogs_port }}/insert/opentelemetry/v1/logs
+    compression: gzip
+  debug:
+    verbosity: basic
+{% else %}
+  otlphttp/primary:
+    endpoint: http://{{ hostvars[monitoring_primary_host]['ansible_host'] }}:{{ otelcol_http_port }}
+    compression: gzip
+{% endif %}
+
+service:
+  pipelines:
+    logs:
+      receivers: [otlp]
+      processors: [batch]
+{% if inventory_hostname == monitoring_primary_host %}
+      exporters: [otlphttp/victorialogs]
+{% else %}
+      exporters: [otlphttp/primary]
+{% endif %}
+{% if inventory_hostname == monitoring_primary_host %}
+    traces:
+      receivers: [otlp]
+      processors: [batch]
+      exporters: [debug]
+{% endif %}

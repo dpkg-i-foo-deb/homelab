@@ -1,0 +1,16 @@
+# Allow Perses PromQL proxy queries (raw expressions can trigger SQLi/XSS false positives)
+SecRule REQUEST_URI "@contains /proxy/" \
+  "id:1010,\
+  phase:1,\
+  pass,\
+  nolog,\
+  ctl:requestBodyAccess=Off"
+
+# Perses session-check endpoint /api/v1/user/whoami triggers CRS 932260 ("whoami" Unix command).
+# Exclude only REQUEST_FILENAME for this exact path so cookies, args, headers, and other rules stay enforced.
+SecRule REQUEST_FILENAME "@streq /api/v1/user/whoami" \
+  "id:1011,\
+  phase:1,\
+  pass,\
+  nolog,\
+  ctl:ruleRemoveTargetById=932260;REQUEST_FILENAME"

@@ -1,35 +1,183 @@
-- name: Common tasks for all monitoring servers
-  hosts: monitoring_servers
+---
+- name: Provision Garage observability bucket quota and S3 key via Admin API v1
+  hosts: data_servers
+  any_errors_fatal: true
   tasks:
-    - name: Ensure there's a directory to store Gatus stuff
+    - name: Ensure observability Garage bucket quota and key exist on primary datastore node
+      when: inventory_hostname == postgres_primary_host
+      block:
+        - name: Ensure Garage admin token is read from primary datastore node
+          become: true
+          ansible.builtin.slurp:
+            src: '{{ garage_config_dir }}/garage.toml'
+          register: _mon_garage_toml
+          no_log: true
+
+        - name: Ensure Garage admin token is parsed in memory
+          ansible.builtin.set_fact:
+            _mon_garage_admin_token: >-
+              {{ (_mon_garage_toml.content | b64decode)
+                 | regex_search('(?m)^admin_token\s*=\s*"([^"]+)"', '\1')
+                 | first }}
+          no_log: true
+
+        - name: Ensure observability Garage bucket info is read
+          ansible.builtin.uri:
+            url: >-
+              http://127.0.0.1:{{ garage_admin_port }}/v1/bucket?globalAlias={{
+                hostvars[groups["monitoring_servers"][0]]["observability_s3_bucket"] | default("observability")
+              }}
+            method: GET
+            headers:
+              Authorization: 'Bearer {{ _mon_garage_admin_token }}'
+            status_code: [200]
+          register: _mon_obs_bucket
+          no_log: true
+
+        - name: Ensure 10 GiB hard quota is set on Garage observability bucket
+          vars:
+            _obs_quota: '{{ hostvars[groups["monitoring_servers"][0]]["observability_s3_quota_bytes"] | default(10737418240) | int }}'
+          ansible.builtin.uri:
+            url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/bucket?id={{ _mon_obs_bucket.json.id }}'
+            method: PUT
+            headers:
+              Authorization: 'Bearer {{ _mon_garage_admin_token }}'
+            body_format: json
+            body:
+              quotas:
+                maxSize: '{{ _obs_quota | int }}'
+            status_code: [200]
+          when: ((_mon_obs_bucket.json.quotas.maxSize | default(0)) | int) != (_obs_quota | int)
+          no_log: true
+
+        - name: Ensure existing Garage access keys are listed
+          ansible.builtin.uri:
+            url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/key?list'
+            method: GET
+            headers:
+              Authorization: 'Bearer {{ _mon_garage_admin_token }}'
+            status_code: [200]
+          register: _mon_key_list
+          no_log: true
+
+        - name: Ensure existing observability Garage key ID is resolved if present
+          ansible.builtin.set_fact:
+            _mon_existing_key_id: >-
+              {{ (_mon_key_list.json | default([]))
+                 | selectattr('name', 'equalto', 'observability')
+                 | map(attribute='id') | list | first | default('') }}
+
+        - name: Ensure existing observability Garage key secret is fetched
+          ansible.builtin.uri:
+            url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/key?id={{ _mon_existing_key_id }}&showSecretKey=true'
+            method: GET
+            headers:
+              Authorization: 'Bearer {{ _mon_garage_admin_token }}'
+            status_code: [200]
+          register: _mon_key_existing
+          when: _mon_existing_key_id | length > 0
+          no_log: true
+
+        - name: Ensure observability Garage access key is present
+          ansible.builtin.uri:
+            url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/key'
+            method: POST
+            headers:
+              Authorization: 'Bearer {{ _mon_garage_admin_token }}'
+            body_format: json
+            body:
+              name: 'observability'
+            status_code: [200]
+          register: _mon_key_created
+          when: _mon_existing_key_id | length == 0
+          no_log: true
+
+        - name: Ensure resolved observability Garage S3 credentials are stored
+          ansible.builtin.set_fact:
+            _mon_s3_key_id: >-
+              {{ _mon_key_created.json.accessKeyId
+                 if (_mon_existing_key_id | length == 0)
+                 else _mon_key_existing.json.accessKeyId }}
+            _mon_s3_key_secret: >-
+              {{ _mon_key_created.json.secretAccessKey
+                 if (_mon_existing_key_id | length == 0)
+                 else _mon_key_existing.json.secretAccessKey }}
+          no_log: true
+
+        - name: Ensure observability key has read/write/owner on observability bucket
+          ansible.builtin.uri:
+            url: 'http://127.0.0.1:{{ garage_admin_port }}/v1/bucket/allow'
+            method: POST
+            headers:
+              Authorization: 'Bearer {{ _mon_garage_admin_token }}'
+            body_format: json
+            body:
+              bucketId: '{{ _mon_obs_bucket.json.id }}'
+              accessKeyId: '{{ _mon_s3_key_id }}'
+              permissions:
+                read: true
+                write: true
+                owner: true
+            status_code: [200]
+          no_log: true
+
+- name: Deploy common zero-paywall observability stack on all monitoring nodes
+  hosts: monitoring_servers
+  any_errors_fatal: true
+  tasks:
+    - name: Ensure XDG config directories exist for observability services
       become: true
       ansible.builtin.file:
-        path: '/var/gatus'
+        path: '{{ item }}'
+        state: directory
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0750'
+      loop:
+        - '{{ monitoring_config_base }}/gatus'
+        - '{{ monitoring_config_base }}/prometheus'
+        - '{{ monitoring_config_base }}/prometheus/alerts'
+        - '{{ monitoring_config_base }}/thanos'
+        - '{{ monitoring_config_base }}/perses'
+        - '{{ monitoring_config_base }}/perses/provisioning'
+        - '{{ monitoring_config_base }}/perses/provisioning/dashboards'
+        - '{{ monitoring_config_base }}/otelcol'
+
+    - name: Ensure primary mutable storage directories exist on co-axm1-mon
+      become: true
+      ansible.builtin.file:
+        path: '{{ item }}'
         state: directory
         owner: '{{ container_user }}'
         group: '{{ container_user }}'
         mode: '0755'
+      loop:
+        - '{{ prometheus_data_dir_primary }}'
+        - '{{ thanos_store_cache_dir }}'
+        - '{{ thanos_compact_data_dir }}'
+        - '{{ victorialogs_data_dir }}'
+      when: inventory_hostname == monitoring_primary_host
 
-    - name: Ensure gatus configuration files are present and updated
+    - name: Render Gatus configuration files into XDG directory
       become: true
       ansible.builtin.template:
         src: '{{ item }}'
-        dest: '/var/gatus/{{ item | basename | splitext | first }}'
+        dest: '{{ monitoring_config_base }}/gatus/{{ item | basename | splitext | first }}'
         owner: '{{ container_user }}'
         group: '{{ container_user }}'
-        mode: '0755'
+        mode: '0644'
       with_fileglob:
         - 'templates/gatus/*.j2'
       register: _gatus_templates
 
-    - name: Find existing gatus configuration files
+    - name: Find existing Gatus configuration files
       become: true
       ansible.builtin.find:
-        paths: '/var/gatus'
+        paths: '{{ monitoring_config_base }}/gatus'
         file_type: file
       register: _existing_gatus_files
 
-    - name: Remove unmanaged gatus configuration files
+    - name: Remove unmanaged Gatus configuration files
       become: true
       ansible.builtin.file:
         path: '{{ item.path }}'
@@ -37,141 +185,635 @@
       loop: '{{ _existing_gatus_files.files }}'
       when: item.path not in (_gatus_templates.results | default([]) | map(attribute='dest') | list)
 
-    - name: Deploy Gatus monitoring
+    - name: Deploy Gatus uptime monitoring
       ansible.builtin.import_role:
         name: dpkg_i_foo_deb.homelab.quadlet_service
       vars:
         quadlet_service_definition:
           name: gatus
-          image: '{{ registry_host }}.{{ internet_host }}/ghcr/twin/gatus:stable'
+          image: '{{ gatus_image }}'
           user: '{{ container_user }}'
           env:
             GATUS_CONFIG_PATH: '/config'
+            TZ: 'UTC'
           dir_mounts:
-            - src: '/var/gatus/'
-              dest: '/config/:z'
+            - src: '{{ monitoring_config_base }}/gatus/'
+              dest: '/config/:ro,z'
           volumes:
             - name: 'gatus_data'
               dest: '/data'
           ports:
-            - '8080:8080'
+            - '{{ gatus_port }}:{{ gatus_port }}'
 
-- name: Deploy Grafana + Promethus + Loki stack
-  hosts: co-axm1-mon
-  tasks:
-    - name: Ensure there's a directory to store Prometheus stuff
-      become: true
-      ansible.builtin.file:
-        path: '/var/prometheus'
-        state: directory
-        owner: '{{ container_user }}'
-        group: '{{ container_user }}'
-        mode: '0755'
-
-    - name: Template Prometheus configuration file
+    - name: Render Thanos S3 object store config (strict HTTPS to Garage)
       become: true
       vars:
-        prometheus_scrape_jobs:
-          - job_name: 'incus'
-            tls_config:
-              insecure_skip_verify: true
-            scheme: 'https'
-            metrics_path: '1.0/metrics'
-            targets:
-              - '192.168.8.4:8443'
-          - job_name: 'public-caddy'
-            tls_config:
-              insecure_skip_verify: true
-            scheme: 'http'
-            metrics_path: 'metrics'
-            targets:
-              - '{{ hostvars[''public_reverse_proxy''][''ansible_host''] }}:2019'
-          - job_name: 'private-caddy'
-            tls_config:
-              insecure_skip_verify: true
-            scheme: 'http'
-            metrics_path: 'metrics'
-            targets:
-              - '{{ hostvars[''private_reverse_proxy''][''ansible_host'']
-                }}:2019'
-          - job_name: 'hypervisor'
-            tls_config:
-              insecure_skip_verify: true
-            scheme: 'http'
-            metrics_path: 'metrics'
-            targets:
-              - '192.168.8.4:9100'
-          - job_name: 'homelab-router'
-            tls_config:
-              insecure_skip_verify: true
-            scheme: 'http'
-            metrics_path: 'metrics'
-            targets:
-              - '192.168.8.1:9100'
+        _garage_primary: "{{ hostvars[groups['data_servers'][0]]['postgres_primary_host'] }}"
+        observability_s3_key_id: "{{ hostvars[_garage_primary]['_mon_s3_key_id'] }}"
+        observability_s3_key_secret: "{{ hostvars[_garage_primary]['_mon_s3_key_secret'] }}"
       ansible.builtin.template:
-        src: templates/prometheus/prometheus.yml.j2
-        dest: '/var/prometheus/prometheus.yml'
-        mode: '0644'
+        src: templates/thanos/objstore.yml.j2
+        dest: '{{ monitoring_config_base }}/thanos/objstore.yml'
         owner: '{{ container_user }}'
         group: '{{ container_user }}'
+        mode: '0600'
+      no_log: true
 
-    - name: Deploy Prometheus
+    - name: Render Prometheus storage and Thanos alert rules
+      become: true
+      ansible.builtin.template:
+        src: templates/prometheus/alerts/observability.yml.j2
+        dest: '{{ monitoring_config_base }}/prometheus/alerts/observability.yml'
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0644'
+
+    - name: Build per-site Prometheus scrape jobs (no dead legacy targets)
+      ansible.builtin.set_fact:
+        _site_prometheus_jobs: >-
+          {{
+            [
+              {
+                'job_name': 'node-exporter',
+                'targets': [
+                  (hostvars['co-axm1-hv-01']['ansible_host'] ~ ':' ~ node_exporter_port)
+                  if inventory_hostname == monitoring_primary_host
+                  else (hostvars['de-fsn1-hv-01']['ansible_host'] ~ ':' ~ node_exporter_port)
+                ]
+              },
+              {
+                'job_name': 'caddy',
+                'metrics_path': '/metrics',
+                'targets': [
+                  (hostvars['co-axm1-proxy']['ansible_host'] ~ ':' ~ caddy_metrics_port)
+                  if inventory_hostname == monitoring_primary_host
+                  else (hostvars['de-fsn1-proxy']['ansible_host'] ~ ':' ~ caddy_metrics_port)
+                ]
+              },
+              {
+                'job_name': 'prometheus',
+                'targets': ['127.0.0.1:' ~ prometheus_port]
+              },
+              {
+                'job_name': 'thanos-sidecar',
+                'targets': ['127.0.0.1:' ~ thanos_sidecar_http_port]
+              }
+            ]
+            + (
+              [
+                {
+                  'job_name': 'thanos-compact',
+                  'targets': ['127.0.0.1:' ~ thanos_compact_http_port]
+                },
+                {
+                  'job_name': 'thanos-store',
+                  'targets': ['127.0.0.1:' ~ thanos_store_http_port]
+                },
+                {
+                  'job_name': 'victorialogs',
+                  'targets': ['127.0.0.1:' ~ victorialogs_port]
+                }
+              ]
+              if inventory_hostname == monitoring_primary_host
+              else []
+            )
+          }}
+
+    - name: Render site-local Prometheus configuration
+      become: true
+      vars:
+        prometheus_scrape_interval: >-
+          {{ prometheus_scrape_interval_primary
+             if inventory_hostname == monitoring_primary_host
+             else prometheus_scrape_interval_secondary }}
+        prometheus_evaluation_interval: >-
+          {{ prometheus_scrape_interval_primary
+             if inventory_hostname == monitoring_primary_host
+             else prometheus_scrape_interval_secondary }}
+        prometheus_external_labels:
+          site: "{{ 'co-axm1' if inventory_hostname == monitoring_primary_host else 'de-fsn1' }}"
+          replica: '{{ inventory_hostname }}'
+        prometheus_alertmanager_targets: "{{ ['127.0.0.1:' ~ alertmanager_port] if inventory_hostname == monitoring_primary_host else [] }}"
+        prometheus_rule_files:
+          - '/etc/prometheus/alerts/*.yml'
+        prometheus_scrape_jobs: '{{ _site_prometheus_jobs }}'
+      ansible.builtin.template:
+        src: templates/prometheus/prometheus.yml.j2
+        dest: '{{ monitoring_config_base }}/prometheus/prometheus.yml'
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0644'
+
+    - name: Deploy Prometheus (per-site scraper, 2h blocks for Thanos Sidecar)
       ansible.builtin.import_role:
         name: dpkg_i_foo_deb.homelab.quadlet_service
       vars:
         quadlet_service_definition:
           name: prometheus
-          image: '{{ registry_host }}.{{ internet_host
-            }}/quay/prometheus/prometheus:latest'
-          registry_user: '{{ homelab_registry_user }}'
-          registry_pass: '{{ homelab_registry_pass }}'
+          image: '{{ prometheus_image }}'
           user: '{{ container_user }}'
-          command:
-            - '--storage.tsdb.retention.time=30d'
-            - '--config.file=/etc/prometheus/prometheus.yml'
-          file_mounts:
-            - src: '/var/prometheus/prometheus.yml'
-              dest: '/etc/prometheus/prometheus.yml:z'
-          dir_mounts:
-            - src: '/metrics/prometheus'
-              dest: '/prometheus:z'
-          ports:
-            - '9090:9090'
-
-    - name: Deploy Loki
-      ansible.builtin.import_role:
-        name: dpkg_i_foo_deb.homelab.quadlet_service
-      vars:
-        quadlet_service_definition:
-          name: loki
-          image: '{{ registry_host }}.{{ internet_host }}/dockerhub/grafana/loki:latest'
-          registry_user: '{{ homelab_registry_user }}'
-          registry_pass: '{{ homelab_registry_pass }}'
-          user: '{{ container_user }}'
-          ports:
-            - '3100:3100'
-          dir_mounts:
-            - src: '/logs/loki'
-              dest: '/loki:z'
-
-    - name: Deploy Grafana
-      ansible.builtin.import_role:
-        name: dpkg_i_foo_deb.homelab.quadlet_service
-      vars:
-        quadlet_service_definition:
-          name: grafana
-          image: '{{ registry_host }}.{{ internet_host
-            }}/dockerhub/grafana/grafana-oss:latest'
-          registry_user: '{{ homelab_registry_user }}'
-          registry_pass: '{{ homelab_registry_pass }}'
-          user: '{{ container_user }}'
-          ports:
-            - '3000:3000'
-          volumes:
-            - name: 'grafana_data'
-              dest: '/var/lib/grafana'
+          host_network: true
           env:
-            GF_SERVER_DOMAIN: 'https://{{ metrics_host }}.{{ internet_host }}'
-            GF_SERVER_ROOT_URL: 'https://{{ metrics_host }}.{{ internet_host }}'
-            GF_AUTH_BASIC_ENABLED: 'false'
-            GF_AUTH_DISABLE_LOGIN_FORM: 'true'
+            TZ: 'UTC'
+          command:
+            - '--config.file=/etc/prometheus/prometheus.yml'
+            - '--storage.tsdb.path=/prometheus'
+            - '--storage.tsdb.min-block-duration=2h'
+            - '--storage.tsdb.max-block-duration=2h'
+            - '--storage.tsdb.retention.time={{ prometheus_retention_time_primary }}'
+            - '--storage.tsdb.retention.size={{ prometheus_retention_size_primary }}'
+            - '--web.listen-address=0.0.0.0:{{ prometheus_port }}'
+            - '--web.enable-lifecycle'
+          file_mounts:
+            - src: '{{ monitoring_config_base }}/prometheus/prometheus.yml'
+              dest: '/etc/prometheus/prometheus.yml:ro,z'
+          dir_mounts:
+            - src: '{{ monitoring_config_base }}/prometheus/alerts'
+              dest: '/etc/prometheus/alerts:ro,z'
+            - src: '{{ prometheus_data_dir_primary }}'
+              dest: '/prometheus:z'
+          volumes: "{{ [] if inventory_hostname == monitoring_primary_host else [{'name': 'prometheus_data', 'dest': '/prometheus'}] }}"
+      when: inventory_hostname == monitoring_primary_host
+
+    - name: Deploy Prometheus on secondary (named volume inside /home)
+      ansible.builtin.import_role:
+        name: dpkg_i_foo_deb.homelab.quadlet_service
+      vars:
+        quadlet_service_definition:
+          name: prometheus
+          image: '{{ prometheus_image }}'
+          user: '{{ container_user }}'
+          host_network: true
+          env:
+            TZ: 'UTC'
+          command:
+            - '--config.file=/etc/prometheus/prometheus.yml'
+            - '--storage.tsdb.path=/prometheus'
+            - '--storage.tsdb.min-block-duration=2h'
+            - '--storage.tsdb.max-block-duration=2h'
+            - '--storage.tsdb.retention.time={{ prometheus_retention_time_secondary }}'
+            - '--storage.tsdb.retention.size={{ prometheus_retention_size_secondary }}'
+            - '--web.listen-address=0.0.0.0:{{ prometheus_port }}'
+            - '--web.enable-lifecycle'
+          file_mounts:
+            - src: '{{ monitoring_config_base }}/prometheus/prometheus.yml'
+              dest: '/etc/prometheus/prometheus.yml:ro,z'
+          dir_mounts:
+            - src: '{{ monitoring_config_base }}/prometheus/alerts'
+              dest: '/etc/prometheus/alerts:ro,z'
+          volumes:
+            - name: 'prometheus_data'
+              dest: '/prometheus'
+      when: inventory_hostname != monitoring_primary_host
+
+    - name: Deploy Thanos Sidecar on primary (uploads 2h blocks to Garage S3)
+      ansible.builtin.import_role:
+        name: dpkg_i_foo_deb.homelab.quadlet_service
+      vars:
+        quadlet_service_definition:
+          name: thanos-sidecar
+          image: '{{ thanos_image }}'
+          user: '{{ container_user }}'
+          host_network: true
+          env:
+            TZ: 'UTC'
+          command:
+            - 'sidecar'
+            - '--tsdb.path=/prometheus'
+            - '--prometheus.url=http://127.0.0.1:{{ prometheus_port }}'
+            - '--objstore.config-file=/etc/thanos/objstore.yml'
+            - '--grpc-address=0.0.0.0:{{ thanos_sidecar_grpc_port }}'
+            - '--http-address=0.0.0.0:{{ thanos_sidecar_http_port }}'
+          file_mounts:
+            - src: '{{ monitoring_config_base }}/thanos/objstore.yml'
+              dest: '/etc/thanos/objstore.yml:ro,z'
+          dir_mounts:
+            - src: '{{ prometheus_data_dir_primary }}'
+              dest: '/prometheus:ro,z'
+      when: inventory_hostname == monitoring_primary_host
+
+    - name: Deploy Thanos Sidecar on secondary (uploads 2h blocks to Garage S3)
+      ansible.builtin.import_role:
+        name: dpkg_i_foo_deb.homelab.quadlet_service
+      vars:
+        quadlet_service_definition:
+          name: thanos-sidecar
+          image: '{{ thanos_image }}'
+          user: '{{ container_user }}'
+          host_network: true
+          env:
+            TZ: 'UTC'
+          command:
+            - 'sidecar'
+            - '--tsdb.path=/prometheus'
+            - '--prometheus.url=http://127.0.0.1:{{ prometheus_port }}'
+            - '--objstore.config-file=/etc/thanos/objstore.yml'
+            - '--grpc-address=0.0.0.0:{{ thanos_sidecar_grpc_port }}'
+            - '--http-address=0.0.0.0:{{ thanos_sidecar_http_port }}'
+          file_mounts:
+            - src: '{{ monitoring_config_base }}/thanos/objstore.yml'
+              dest: '/etc/thanos/objstore.yml:ro,z'
+          volumes:
+            - name: 'prometheus_data'
+              dest: '/prometheus:ro'
+      when: inventory_hostname != monitoring_primary_host
+
+    - name: Render OpenTelemetry Collector configuration
+      become: true
+      ansible.builtin.template:
+        src: templates/otelcol/config.yml.j2
+        dest: '{{ monitoring_config_base }}/otelcol/config.yml'
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0644'
+
+    - name: Deploy OpenTelemetry Collector Contrib
+      ansible.builtin.import_role:
+        name: dpkg_i_foo_deb.homelab.quadlet_service
+      vars:
+        quadlet_service_definition:
+          name: otelcol
+          image: '{{ otelcol_image }}'
+          user: '{{ container_user }}'
+          host_network: true
+          env:
+            TZ: 'UTC'
+          command:
+            - '--config=/etc/otelcol/config.yml'
+          file_mounts:
+            - src: '{{ monitoring_config_base }}/otelcol/config.yml'
+              dest: '/etc/otelcol/config.yml:ro,z'
+
+    - name: Read existing Perses encryption key file metadata
+      become: true
+      ansible.builtin.stat:
+        path: '{{ monitoring_config_base }}/perses/encryption_key'
+      register: _perses_key_stat
+      when: perses_encryption_key is not defined
+
+    # Last-resort command: no native Ansible module generates a 32-byte key idempotently on disk.
+    # Perses requires exactly 32 raw bytes, so use -hex 16 (32 ASCII chars, not -hex 32 which is 64 bytes).
+    - name: Ensure Perses encryption key is generated as 32 bytes when missing or wrong size
+      become: true
+      no_log: true
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - rand
+          - -hex
+          - '16'
+      register: _perses_generated_key
+      changed_when: true
+      when:
+        - perses_encryption_key is not defined
+        - (not _perses_key_stat.stat.exists) or (_perses_key_stat.stat.size != 32)
+
+    - name: Ensure Perses encryption key file is written with 0600 permissions
+      become: true
+      no_log: true
+      ansible.builtin.copy:
+        content: '{{ _perses_generated_key.stdout | trim }}'
+        dest: '{{ monitoring_config_base }}/perses/encryption_key'
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0600'
+      when:
+        - perses_encryption_key is not defined
+        - _perses_generated_key is changed
+
+    - name: Ensure existing Perses encryption key file retains 0600 permissions
+      become: true
+      ansible.builtin.file:
+        path: '{{ monitoring_config_base }}/perses/encryption_key'
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0600'
+      when: perses_encryption_key is not defined
+
+    - name: Render Perses configuration
+      become: true
+      no_log: true
+      ansible.builtin.template:
+        src: templates/perses/config.yml.j2
+        dest: '{{ monitoring_config_base }}/perses/config.yml'
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0600'
+
+    - name: Provision Perses homelab project
+      become: true
+      ansible.builtin.copy:
+        src: templates/perses/provisioning/project.json
+        dest: '{{ monitoring_config_base }}/perses/provisioning/project.json'
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0644'
+
+    - name: Ensure Perses RBAC GlobalRole and GlobalRoleBinding are provisioned
+      become: true
+      ansible.builtin.copy:
+        src: 'templates/perses/provisioning/{{ item }}'
+        dest: '{{ monitoring_config_base }}/perses/provisioning/{{ item }}'
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0644'
+      loop:
+        - globalrole-admin.json
+        - globalrolebinding-admins.json
+
+    - name: Provision Perses default metrics datasource
+      become: true
+      vars:
+        perses_metrics_datasource_url: >-
+          {{ 'http://127.0.0.1:' ~ thanos_query_http_port
+             if inventory_hostname == monitoring_primary_host
+             else 'http://127.0.0.1:' ~ prometheus_port }}
+      ansible.builtin.template:
+        src: templates/perses/provisioning/datasources.json.j2
+        dest: '{{ monitoring_config_base }}/perses/provisioning/datasources.json'
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0644'
+
+    - name: Provision Perses dashboards-as-code
+      become: true
+      ansible.builtin.copy:
+        src: '{{ item }}'
+        dest: '{{ monitoring_config_base }}/perses/provisioning/dashboards/{{ item | basename }}'
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0644'
+      with_fileglob:
+        - 'templates/perses/provisioning/dashboards/*.json'
+
+    - name: Deploy Perses visualization UI (bound to :3000 to avoid Gatus :8080)
+      ansible.builtin.import_role:
+        name: dpkg_i_foo_deb.homelab.quadlet_service
+      vars:
+        quadlet_service_definition:
+          name: perses
+          image: '{{ perses_image }}'
+          user: '{{ container_user }}'
+          host_network: true
+          env:
+            TZ: 'UTC'
+          command:
+            - '--config=/etc/perses/config.yml'
+            - '--web.listen-address=0.0.0.0:{{ perses_port }}'
+          file_mounts: >-
+            {{
+              [{'src': monitoring_config_base ~ '/perses/config.yml', 'dest': '/etc/perses/config.yml:ro,z'}]
+              + ([] if perses_encryption_key is defined else [{'src': monitoring_config_base ~ '/perses/encryption_key', 'dest': '/etc/perses/encryption_key:ro,z'}])
+            }}
+          dir_mounts:
+            - src: '{{ monitoring_config_base }}/perses/provisioning'
+              dest: '/etc/perses/provisioning:ro,z'
+          volumes:
+            - name: 'perses_data'
+              dest: '/perses/data'
+
+- name: Deploy primary-only HA query, compaction, logs, and alerting on co-axm1-mon
+  hosts: '{{ groups["monitoring_servers"] | intersect(["co-axm1-mon"]) }}'
+  any_errors_fatal: true
+  tasks:
+    - name: Ensure Alertmanager XDG config directory exists
+      become: true
+      ansible.builtin.file:
+        path: '{{ monitoring_config_base }}/alertmanager'
+        state: directory
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0750'
+
+    - name: Render Alertmanager configuration
+      become: true
+      ansible.builtin.template:
+        src: templates/alertmanager/alertmanager.yml.j2
+        dest: '{{ monitoring_config_base }}/alertmanager/alertmanager.yml'
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0644'
+
+    - name: Deploy Alertmanager
+      ansible.builtin.import_role:
+        name: dpkg_i_foo_deb.homelab.quadlet_service
+      vars:
+        quadlet_service_definition:
+          name: alertmanager
+          image: '{{ alertmanager_image }}'
+          user: '{{ container_user }}'
+          host_network: true
+          env:
+            TZ: 'UTC'
+          command:
+            - '--config.file=/etc/alertmanager/alertmanager.yml'
+            - '--storage.path=/alertmanager'
+            - '--web.listen-address=0.0.0.0:{{ alertmanager_port }}'
+          file_mounts:
+            - src: '{{ monitoring_config_base }}/alertmanager/alertmanager.yml'
+              dest: '/etc/alertmanager/alertmanager.yml:ro,z'
+          volumes:
+            - name: 'alertmanager_data'
+              dest: '/alertmanager'
+
+    - name: Deploy Thanos Store Gateway (reads historical blocks from Garage S3)
+      ansible.builtin.import_role:
+        name: dpkg_i_foo_deb.homelab.quadlet_service
+      vars:
+        quadlet_service_definition:
+          name: thanos-store
+          image: '{{ thanos_image }}'
+          user: '{{ container_user }}'
+          host_network: true
+          env:
+            TZ: 'UTC'
+          command:
+            - 'store'
+            - '--data-dir=/var/thanos/store'
+            - '--objstore.config-file=/etc/thanos/objstore.yml'
+            - '--grpc-address=0.0.0.0:{{ thanos_store_grpc_port }}'
+            - '--http-address=0.0.0.0:{{ thanos_store_http_port }}'
+          file_mounts:
+            - src: '{{ monitoring_config_base }}/thanos/objstore.yml'
+              dest: '/etc/thanos/objstore.yml:ro,z'
+          dir_mounts:
+            - src: '{{ thanos_store_cache_dir }}'
+              dest: '/var/thanos/store:z'
+
+    - name: Deploy Thanos Query (internal federation & deduplication across both sites)
+      ansible.builtin.import_role:
+        name: dpkg_i_foo_deb.homelab.quadlet_service
+      vars:
+        quadlet_service_definition:
+          name: thanos-query
+          image: '{{ thanos_image }}'
+          user: '{{ container_user }}'
+          host_network: true
+          env:
+            TZ: 'UTC'
+          command:
+            - 'query'
+            - '--http-address=0.0.0.0:{{ thanos_query_http_port }}'
+            - '--grpc-address=0.0.0.0:{{ thanos_query_grpc_port }}'
+            - '--query.replica-label=replica'
+            - '--endpoint=127.0.0.1:{{ thanos_sidecar_grpc_port }}'
+            - "--endpoint={{ hostvars['de-fsn1-mon']['ansible_host'] }}:{{ thanos_sidecar_grpc_port }}"
+            - '--endpoint=127.0.0.1:{{ thanos_store_grpc_port }}'
+
+    - name: Deploy singleton Thanos Compactor (downsampling + S3 retention deletion)
+      ansible.builtin.import_role:
+        name: dpkg_i_foo_deb.homelab.quadlet_service
+      vars:
+        quadlet_service_definition:
+          name: thanos-compact
+          image: '{{ thanos_image }}'
+          user: '{{ container_user }}'
+          host_network: true
+          env:
+            TZ: 'UTC'
+          command:
+            - 'compact'
+            - '--wait'
+            - '--data-dir=/var/thanos/compact'
+            - '--objstore.config-file=/etc/thanos/objstore.yml'
+            - '--http-address=0.0.0.0:{{ thanos_compact_http_port }}'
+            - '--retention.resolution-raw={{ thanos_retention_raw }}'
+            - '--retention.resolution-5m={{ thanos_retention_5m }}'
+            - '--retention.resolution-1h={{ thanos_retention_1h }}'
+          file_mounts:
+            - src: '{{ monitoring_config_base }}/thanos/objstore.yml'
+              dest: '/etc/thanos/objstore.yml:ro,z'
+          dir_mounts:
+            - src: '{{ thanos_compact_data_dir }}'
+              dest: '/var/thanos/compact:z'
+
+    - name: Deploy VictoriaLogs (1-year / 85GiB cap on co-axm1-mon /logs)
+      ansible.builtin.import_role:
+        name: dpkg_i_foo_deb.homelab.quadlet_service
+      vars:
+        quadlet_service_definition:
+          name: victorialogs
+          image: '{{ victorialogs_image }}'
+          user: '{{ container_user }}'
+          host_network: true
+          env:
+            TZ: 'UTC'
+          command:
+            - '-storageDataPath=/victoria-logs-data'
+            - '-retentionPeriod={{ victorialogs_retention_period }}'
+            - '-retention.maxDiskSpaceUsageBytes={{ victorialogs_max_disk_bytes }}'
+            - '-httpListenAddr=0.0.0.0:{{ victorialogs_port }}'
+          dir_mounts:
+            - src: '{{ victorialogs_data_dir }}'
+              dest: '/victoria-logs-data:z'
+
+    - name: Stop and disable retired Grafana and Loki user services if present
+      become: true
+      become_user: '{{ container_user }}'
+      ansible.builtin.systemd_service:
+        name: '{{ item }}'
+        scope: user
+        state: stopped
+        enabled: false
+      loop:
+        - grafana
+        - loki
+      register: _legacy_mon_stop
+      failed_when:
+        - _legacy_mon_stop.failed | default(false)
+        - "'Could not find the requested service' not in (_legacy_mon_stop.msg | default(''))"
+        - "'not loaded' not in (_legacy_mon_stop.msg | default(''))"
+
+    - name: Remove retired Grafana and Loki Quadlet units
+      become: true
+      ansible.builtin.file:
+        path: '/home/{{ container_user }}/.config/containers/systemd/{{ item }}.container'
+        state: absent
+      loop:
+        - grafana
+        - loki
+      notify: Reload monitoring user systemd
+
+    - name: Flush handlers for legacy unit cleanup
+      ansible.builtin.meta: flush_handlers
+  handlers:
+    - name: Reload monitoring user systemd
+      become: true
+      become_user: '{{ container_user }}'
+      ansible.builtin.systemd_service:
+        scope: user
+        daemon_reload: true
+
+- name: Verify observability stack health across both sites
+  hosts: monitoring_servers
+  any_errors_fatal: true
+  tags: [verify]
+  tasks:
+    - name: Assert Perses health endpoint responds 200
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ perses_port }}/api/v1/health'
+        status_code: [200]
+      register: _perses_health
+      retries: 6
+      delay: 5
+      until: _perses_health.status == 200
+
+    - name: Ensure unauthenticated Perses API requests are rejected (OIDC enforced)
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ perses_port }}/api/v1/globaldatasources'
+        status_code: [401]
+
+    - name: Ensure Perses whoami endpoint passes Coraza WAF and returns 401
+      ansible.builtin.uri:
+        url: 'https://{{ metrics_host }}.{{ internet_host }}/api/v1/user/whoami'
+        status_code: [401]
+      run_once: true
+
+    - name: Assert Gatus health endpoint responds 200
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ gatus_port }}/health'
+        status_code: [200]
+      register: _gatus_health
+      retries: 6
+      delay: 5
+      until: _gatus_health.status == 200
+
+    - name: Assert Prometheus flags include bounded retention
+      ansible.builtin.uri:
+        url: 'http://127.0.0.1:{{ prometheus_port }}/api/v1/status/flags'
+        status_code: [200]
+      register: _prom_flags
+
+    - name: Verify Prometheus retention time and size flags
+      vars:
+        _raw_ret_time: >-
+          {{ prometheus_retention_time_primary
+             if inventory_hostname == monitoring_primary_host
+             else prometheus_retention_time_secondary }}
+        _raw_ret_size: >-
+          {{ prometheus_retention_size_primary
+             if inventory_hostname == monitoring_primary_host
+             else prometheus_retention_size_secondary }}
+        _expected_ret_time: "{{ '2w' if _raw_ret_time == '14d' else _raw_ret_time }}"
+        _expected_ret_size: "{{ _raw_ret_size | regex_replace('GB$', 'GiB') }}"
+        _actual_ret_time: "{{ _prom_flags.json.data['storage.tsdb.retention.time'] | default('') }}"
+        _actual_ret_size: "{{ _prom_flags.json.data['storage.tsdb.retention.size'] | default('') }}"
+      ansible.builtin.assert:
+        that:
+          - _actual_ret_time == _expected_ret_time
+          - _actual_ret_size == _expected_ret_size
+        fail_msg: >-
+          Prometheus retention flags mismatch on {{ inventory_hostname }}:
+          time={{ _actual_ret_time }} (expected {{ _expected_ret_time }} from {{ _raw_ret_time }}),
+          size={{ _actual_ret_size }} (expected {{ _expected_ret_size }} from {{ _raw_ret_size }}).
+
+    - name: Assert primary-only services (Thanos Query, VictoriaLogs, Alertmanager) respond healthy
+      ansible.builtin.uri:
+        url: '{{ item }}'
+        status_code: [200]
+      loop:
+        - 'http://127.0.0.1:{{ thanos_query_http_port }}/-/healthy'
+        - 'http://127.0.0.1:{{ thanos_compact_http_port }}/-/healthy'
+        - 'http://127.0.0.1:{{ victorialogs_port }}/health'
+        - 'http://127.0.0.1:{{ alertmanager_port }}/-/healthy'
+      when: inventory_hostname == monitoring_primary_host

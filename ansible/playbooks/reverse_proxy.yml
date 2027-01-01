@@ -2,7 +2,6 @@
   hosts: reverse_proxy_servers
   any_errors_fatal: true
   tags:
-    - promtail-deploy
     - caddy-deploy
   tasks:
     - name: Ensure temporary Caddy configuration directory is cleared
@@ -100,17 +99,6 @@
       with_fileglob:
         - 'templates/caddy/sites/{{ caddy_profile }}/*'
       register: _caddy_sites
-
-    - name: Template Promtail configuration
-      become: true
-      vars:
-        caddy_promtail_host_tag: '{{ inventory_hostname }}'
-      ansible.builtin.template:
-        src: templates/caddy/promtail-caddy.yaml.j2
-        dest: /var/tmp/caddy/promtail-caddy.yaml
-        mode: '0644'
-        owner: '{{ container_user }}'
-        group: '{{ container_user }}'
 
     - name: Allow rootless processes to use privileged ports
       become: true
@@ -223,9 +211,16 @@
   tags:
     - public-caddy-deploy
   tasks:
-    - name: Wait a minute for home server reverse proxy to initialize
-      ansible.builtin.pause:
-        seconds: 60
+    - name: Ensure home server reverse proxy is responding before configuring VPS proxy
+      ansible.builtin.uri:
+        url: >-
+          http://{{ hostvars['co-axm1-proxy']['ansible_host'] }}:{{ caddy_metrics_port | default(9180) }}/metrics
+        status_code: [200]
+        timeout: 5
+      register: _co_caddy_ready
+      retries: 12
+      delay: 5
+      until: _co_caddy_ready.status == 200
 
     - name: Deploy Caddy on public internet VPS
       ansible.builtin.import_role:
@@ -256,7 +251,6 @@
             (lan_prefix ~ '.' ~ notes_host ~ '.' ~ internet_host): private_reverse_proxy_host,
             (lan_prefix ~ '.' ~ cicd_host ~ '.' ~ internet_host): private_reverse_proxy_host,
             (lan_prefix ~ '.' ~ photos_host ~ '.' ~ internet_host): private_reverse_proxy_host,
-            (lan_prefix ~ '.' ~ metrics_host ~ '.' ~ internet_host): private_reverse_proxy_host,
             (lan_prefix ~ '.' ~ registry_host ~ '.' ~ internet_host): private_reverse_proxy_host,
             }
             }}"
@@ -270,26 +264,3 @@
               dest: '/etc/caddy:z'
             - src: '/var/log/caddy'
               dest: '/var/log/caddy:z'
-
-- name: Promtail Configuration
-  hosts: reverse_proxy_servers
-  any_errors_fatal: true
-  tags:
-    - promtail-deploy
-  tasks:
-    - name: Deploy Promtail
-      ansible.builtin.import_role:
-        name: dpkg_i_foo_deb.homelab.quadlet_service
-      vars:
-        quadlet_service_definition:
-          name: promtail
-          image: '{{ registry_host }}.{{ internet_host }}/dockerhub/grafana/promtail:latest'
-          user: '{{ container_user }}'
-          file_mounts:
-            - src: /var/caddy/promtail-caddy.yaml
-              dest: /etc/promtail/config.yml:z
-          dir_mounts:
-            - src: /var/log/caddy
-              dest: /var/log/caddy:z
-          command:
-            - -config.file=/etc/promtail/config.yml

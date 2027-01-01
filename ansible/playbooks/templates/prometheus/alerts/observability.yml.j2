@@ -1,0 +1,37 @@
+# Ansible managed: {{ ansible_managed }}
+groups:
+  - name: observability-storage
+    rules:
+      - alert: ObservabilityVolumeHighUsage
+        expr: |
+          (1 - (node_filesystem_avail_bytes{mountpoint=~"/metrics|/logs|/home"} / node_filesystem_size_bytes{mountpoint=~"/metrics|/logs|/home"})) > 0.80
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Filesystem {{ "{{ $labels.mountpoint }}" }} on {{ "{{ $labels.instance }}" }} is above 80% used'
+
+      - alert: PrometheusTSDBApproachingCap
+        expr: |
+          prometheus_tsdb_storage_blocks_bytes > ({{ prometheus_tsdb_alert_threshold_bytes | default(12884901888) }})
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Prometheus TSDB on {{ "{{ $labels.instance }}" }} is above 80% of its retention size cap'
+
+      - alert: ThanosCompactorHalted
+        expr: thanos_compact_halted == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: 'Thanos Compactor halted on {{ "{{ $labels.instance }}" }} — S3 retention cleanup is paused'
+
+      - alert: ThanosSidecarUploadFailed
+        expr: increase(thanos_objstore_bucket_operation_failures_total{operation="upload"}[30m]) > 0
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Thanos Sidecar failed uploading blocks to Garage S3 from {{ "{{ $labels.instance }}" }}'

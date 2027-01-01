@@ -1,11 +1,32 @@
 # Ansible managed: {{ ansible_managed }}
 
-# Global configurations
 global:
-  scrape_interval: {{ prometheus_global_config.scrape_interval | default('15s') }}
-  evaluation_interval: {{ prometheus_global_config.evaluation_interval | default('15s') }}
+  scrape_interval: {{ prometheus_scrape_interval | default('15s') }}
+  evaluation_interval: {{ prometheus_evaluation_interval | default('15s') }}
+{% if prometheus_external_labels is defined %}
+  external_labels:
+{% for k, v in prometheus_external_labels.items() %}
+    {{ k }}: '{{ v }}'
+{% endfor %}
+{% endif %}
 
-# A list of scrape configurations based on Ansible variables.
+{% if prometheus_alertmanager_targets is defined and (prometheus_alertmanager_targets | length > 0) %}
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+{% for target in prometheus_alertmanager_targets %}
+            - '{{ target }}'
+{% endfor %}
+{% endif %}
+
+{% if prometheus_rule_files is defined and (prometheus_rule_files | length > 0) %}
+rule_files:
+{% for rule_file in prometheus_rule_files %}
+  - '{{ rule_file }}'
+{% endfor %}
+{% endif %}
+
 scrape_configs:
 {% for job in prometheus_scrape_jobs %}
   - job_name: '{{ job.job_name }}'
@@ -14,6 +35,11 @@ scrape_configs:
 {% endif %}
 {% if job.scheme is defined %}
     scheme: '{{ job.scheme }}'
+{% endif %}
+{% if job.authorization is defined %}
+    authorization:
+      type: '{{ job.authorization.type | default("Bearer") }}'
+      credentials: '{{ job.authorization.credentials }}'
 {% endif %}
 {% if job.tls_config is defined %}
     tls_config:
@@ -24,6 +50,6 @@ scrape_configs:
     static_configs:
       - targets:
 {% for target in job.targets %}
-        - '{{ target }}'
+          - '{{ target }}'
 {% endfor %}
 {% endfor %}

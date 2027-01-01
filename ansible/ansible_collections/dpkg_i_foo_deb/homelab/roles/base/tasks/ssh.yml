@@ -1,0 +1,102 @@
+---
+- name: Ensure openssh-sftp-server is installed
+  become: true
+  ansible.builtin.apt:
+    name: openssh-sftp-server
+    state: present
+
+- name: Ensure /etc/ssh/sshd_config includes drop-in directory
+  become: true
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^Include\s+/etc/ssh/sshd_config\.d/\*\.conf'
+    line: 'Include /etc/ssh/sshd_config.d/*.conf'
+    insertbefore: BOF
+    state: present
+  notify: Validate and reload ssh service
+
+# Last-resort command: no native Ansible module inspects effective sshd -T subsystem config.
+- name: Ensure effective sshd configuration is read for SFTP subsystem check
+  become: true
+  ansible.builtin.command:
+    argv:
+      - sshd
+      - -T
+  register: base_sshd_effective_config
+  changed_when: false
+  check_mode: false
+
+# Only write the drop-in when no subsystem sftp directive is active (avoids duplicate-subsystem errors).
+- name: Ensure OpenSSH SFTP subsystem drop-in is present when missing
+  become: true
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/99-homelab-sftp.conf
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      Subsystem sftp /usr/lib/openssh/sftp-server
+  when: "'subsystem sftp ' not in (base_sshd_effective_config.stdout | lower)"
+  notify: Validate and reload ssh service
+
+- name: Ensure ssh validation and reload handlers run before verification
+  ansible.builtin.meta: flush_handlers
+
+- name: Read OpenSSH configuration file timestamps
+  become: true
+  ansible.builtin.stat:
+    path: '{{ item }}'
+  loop:
+    - /etc/ssh/sshd_config
+    - /etc/ssh/sshd_config.d/99-homelab-sftp.conf
+  register: base_ssh_config_stats
+
+# Last-resort command: no native Ansible module exposes systemd unix timestamps for StateChangeTimestamp.
+- name: Read ssh service start and reload timestamps
+  become: true
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - show
+      - ssh
+      - --timestamp=unix
+      - --value
+      - -p
+      - ActiveEnterTimestamp
+      - -p
+      - StateChangeTimestamp
+  register: base_ssh_service_timestamps
+  changed_when: false
+  check_mode: false
+
+- name: Compute whether running ssh daemon predates on-disk configuration
+  ansible.builtin.set_fact:
+    base_ssh_config_max_mtime: >-
+      {{ (base_ssh_config_stats.results
+          | selectattr('stat.exists', 'equalto', true)
+          | map(attribute='stat.mtime')
+          | map('int')
+          | list + [0]) | max }}
+    base_ssh_daemon_last_load: >-
+      {{ (base_ssh_service_timestamps.stdout_lines
+          | map('regex_findall', '[0-9]+')
+          | flatten
+          | map('int')
+          | list + [0]) | max }}
+
+# Last-resort command: no native Ansible module validates OpenSSH configuration before reload.
+- name: Validate OpenSSH configuration before reloading stale ssh daemon
+  become: true
+  ansible.builtin.command:
+    argv:
+      - sshd
+      - -t
+  changed_when: false
+  when: (base_ssh_daemon_last_load | int) < (base_ssh_config_max_mtime | int)
+
+- name: Ensure stale ssh daemon is reloaded with current configuration
+  become: true
+  ansible.builtin.systemd_service:
+    name: ssh
+    state: reloaded
+  when: (base_ssh_daemon_last_load | int) < (base_ssh_config_max_mtime | int)

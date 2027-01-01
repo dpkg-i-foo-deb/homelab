@@ -1,0 +1,30 @@
+{{ metrics_host }}.{{ internet_host }} {
+
+  @waf {
+    import waf_skip_images
+    import waf_skip_websockets
+  }
+
+  coraza_waf @waf {
+    load_owasp_crs
+
+    directives "
+      Include /etc/caddy/waf/core/owasp_coraza.conf
+      Include /etc/caddy/waf/rules/perses.conf
+      Include /etc/caddy/waf/core/crs_rules.conf
+    "
+  }
+
+  import logging perses.log
+  import error_handler
+  import letsencrypt_cloudflare_dns
+  reverse_proxy http://{{ hostvars['co-axm1-mon']['ansible_host'] }}:{{ hostvars['co-axm1-mon']['perses_port'] | default(3000) }} http://{{ hostvars['de-fsn1-mon']['ansible_host'] }}:{{ hostvars['de-fsn1-mon']['perses_port'] | default(3000) }} {
+    lb_policy first
+    lb_try_duration 10s
+    health_uri /api/v1/health
+    health_status 200
+    health_interval 15s
+    health_timeout 5s
+    fail_duration 30s
+  }
+}

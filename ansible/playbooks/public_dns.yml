@@ -55,3 +55,6 @@
       - record: '{{ s3_host }}'
         comment: 'Garage S3 Object Storage'
         value: '{{ public_ip }}'
+      - record: '{{ status_host }}'
+        comment: 'Uptime Status Page (Gatus)'
+        value: '{{ public_ip }}'

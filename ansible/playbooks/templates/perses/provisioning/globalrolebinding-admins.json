@@ -1,0 +1,15 @@
+{
+  "kind": "GlobalRoleBinding",
+  "metadata": {
+    "name": "homelab-admins"
+  },
+  "spec": {
+    "role": "admin",
+    "subjects": [
+      {
+        "kind": "User",
+        "name": "*"
+      }
+    ]
+  }
+}

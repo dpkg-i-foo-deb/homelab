@@ -1,0 +1,62 @@
+# Ansible managed: {{ ansible_managed }}
+# Verified against official Perses v0.55 schema:
+# https://perses.dev/docs/perses/latest/configuration/configuration/
+database:
+  file:
+    folder: /perses/data
+    extension: json
+
+provisioning:
+  folders:
+    - /etc/perses/provisioning
+  interval: 1m
+
+security:
+  enable_auth: true
+  readonly: false
+  cookie:
+    same_site: lax
+    secure: true
+{% if perses_encryption_key is defined %}
+  encryption_key: '{{ perses_encryption_key }}'
+{% else %}
+  encryption_key_file: /etc/perses/encryption_key
+{% endif %}
+  authentication:
+    disable_sign_up: false
+    providers:
+      enable_native: false
+      oidc:
+        - slug_id: keycloak
+          name: 'Keycloak'
+          client_id: '{{ metrics_client }}'
+          client_secret: '{{ metrics_secret }}'
+          redirect_uri: 'https://{{ metrics_host }}.{{ internet_host }}/api/auth/providers/oidc/keycloak/callback'
+          issuer: 'https://{{ auth_host }}.{{ internet_host }}/realms/{{ homelab_realm }}'
+          scopes:
+            - openid
+            - profile
+            - email
+            - roles
+          logout:
+            enabled: true
+
+datasource:
+  proxy:
+    # Perses v0.55 denies loopback (127.0.0.0/8) by default for SSRF protection;
+    # allow it so Perses can query co-located Thanos Query / Prometheus over localhost.
+    allowed_networks:
+      - '127.0.0.0/8'
+
+frontend:
+  time_range:
+    options:
+      - 15m
+      - 1h
+      - 6h
+      - 1d
+      - 1w
+      - 30d
+      - 1y
+  default_user_preferences:
+    timezone: 'America/Bogota'

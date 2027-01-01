@@ -29,6 +29,7 @@ ssh_pwauth: false
 packages:
   - podman
   - openssh-server
+  - openssh-sftp-server
   - acl
   - curl
   - traceroute
@@ -47,6 +48,7 @@ write_files:
       UsePAM yes
       X11Forwarding no
       PrintMotd no
+      Subsystem sftp /usr/lib/openssh/sftp-server
   # /var/log/journal is mounted on tmpfs (zero NVMe writes); Storage=persistent
   # enables native SplitMode=uid (user-<uid>.journal) for non-root journalctl --user.
   - path: /etc/systemd/journald.conf.d/10-homelab.conf
@@ -59,6 +61,8 @@ write_files:
 # Keep apt-daily / apt-daily-upgrade enabled for unattended security upgrades;
 # kill timers that aren't useful on system containers.
 runcmd:
+  - grep -qE '^Include[[:space:]]+/etc/ssh/sshd_config\.d/\*\.conf' /etc/ssh/sshd_config || sed -i '1i Include /etc/ssh/sshd_config.d/*.conf' /etc/ssh/sshd_config
+  - sshd -t && systemctl reload ssh
   - systemd-tmpfiles --create --prefix /var/log/journal
   - systemctl restart systemd-journald
   - systemctl enable --now apt-daily.timer

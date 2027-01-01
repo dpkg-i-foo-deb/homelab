@@ -8,6 +8,9 @@
 - name: Configure journald and journal group access
   ansible.builtin.import_tasks: journald.yml
 
+- name: Ensure OpenSSH SFTP subsystem is configured
+  ansible.builtin.import_tasks: ssh.yml
+
 - name: Podman configuration
   ansible.builtin.import_role:
     name: dpkg_i_foo_deb.homelab.podman

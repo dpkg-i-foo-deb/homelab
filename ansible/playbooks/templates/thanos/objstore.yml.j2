@@ -1,0 +1,13 @@
+# Ansible managed: {{ ansible_managed }}
+type: S3
+config:
+  bucket: "{{ observability_s3_bucket }}"
+  endpoint: "{{ observability_s3_endpoint }}:443"
+  region: "{{ observability_s3_region }}"
+  access_key: "{{ observability_s3_key_id }}"
+  secret_key: "{{ observability_s3_key_secret }}"
+  insecure: false
+  signature_version2: false
+  put_user_metadata: {}
+  http_config:
+    insecure_skip_verify: false
