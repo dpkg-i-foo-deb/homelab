@@ -203,8 +203,8 @@ flowchart TB
       cdb["co-axm1-db-01 (10.0.3.10) · Garage S3 · PostgreSQL 19 (replica)"]
     end
     subgraph CO_OTHER["dmz · monitoring · torrent"]
-      cp["co-axm1-proxy (10.0.5.10) · Caddy · Promtail"]
-      cm["co-axm1-mon (10.0.7.10) · Gatus · Prometheus · Loki · Grafana"]
+      cp["co-axm1-proxy (10.0.5.10) · Caddy (:9180/metrics)"]
+      cm["co-axm1-mon (10.0.7.10) · Perses · Gatus · Prometheus · Thanos · VictoriaLogs · OTel · Alertmanager"]
       ct["torrent (10.0.4.10) · qBittorrent (playbook-only)"]
     end
   end
@@ -218,10 +218,10 @@ flowchart TB
       rem["de-fsn1-remote (10.0.251.10) · Termix"]
     end
     subgraph DE_MON["monitoring (10.0.255.0/24)"]
-      dm["de-fsn1-mon (10.0.255.10) · Gatus"]
+      dm["de-fsn1-mon (10.0.255.10) · Perses · Gatus · Prometheus · Thanos Sidecar · OTel"]
     end
     subgraph DE_P["dmz (10.0.253.0/24)"]
-      dp["de-fsn1-proxy (10.0.253.10) · Caddy · Promtail"]
+      dp["de-fsn1-proxy (10.0.253.10) · Caddy (:9180/metrics)"]
     end
     subgraph DE_T["trusted (10.0.254.0/24)"]
       sec["de-fsn1-sec (10.0.254.10) · Vaultwarden · Keycloak · Postgres"]
@@ -300,12 +300,12 @@ flowchart LR
 | `co-axm1` | `co-axm1-dns-lab` | `dns` | `10.0.2.5` | Blocky DNS (OVN → `10.0.5.10`) |
 | `co-axm1` | `co-axm1-db-01` | `data` | `10.0.3.10` | Garage S3 (`rf=2`), PostgreSQL 19 async replica |
 | `co-axm1` | `torrent` *(not in `hosts.yaml`)* | `torrent` | `10.0.4.10` | qBittorrent (`ansible/playbooks/torrent.yml`) |
-| `co-axm1` | `co-axm1-proxy` | `dmz` | `10.0.5.10` | Caddy (`home-server`), Promtail |
-| `co-axm1` | `co-axm1-mon` | `monitoring` | `10.0.7.10` | Gatus, Prometheus, Loki, Grafana |
+| `co-axm1` | `co-axm1-proxy` | `dmz` | `10.0.5.10` | Caddy (`home-server`, `:9180/metrics`) |
+| `co-axm1` | `co-axm1-mon` | `monitoring` | `10.0.7.10` | Perses (`:3000`), Gatus (`:8080`), Prometheus (`:9090`), Thanos (`sidecar`/`query`/`store`/`compact`), VictoriaLogs (`:9428`), OTel Collector, Alertmanager |
 | `de-fsn1` | `de-fsn1-db-01` | `data` | `10.0.250.10` | Garage S3 (`rf=2`), PostgreSQL 19 primary, `pgBackRest` (`s3.baremetalcloud.org`, Sun full / Mon–Sat diff) |
 | `de-fsn1` | `de-fsn1-remote` | `management` | `10.0.251.10` | Termix |
-| `de-fsn1` | `de-fsn1-mon` | `monitoring` | `10.0.255.10` | Gatus |
-| `de-fsn1` | `de-fsn1-proxy` | `dmz` | `10.0.253.10` | Caddy (`vps`), Promtail |
+| `de-fsn1` | `de-fsn1-mon` | `monitoring` | `10.0.255.10` | Perses (`:3000`), Gatus (`:8080`), Prometheus (`:9090`), Thanos Sidecar, OTel Collector (forwarder) |
+| `de-fsn1` | `de-fsn1-proxy` | `dmz` | `10.0.253.10` | Caddy (`vps`, `:9180/metrics`) |
 | `de-fsn1` | `de-fsn1-dns-lab` *(Incus: `dns-hetzner`)* | `trusted` | `10.0.254.5` | Blocky DNS (OVN → `10.0.253.10`, enforced on `dmz`/`management`/`trusted`) |
 | `de-fsn1` | `de-fsn1-sec` | `trusted` | `10.0.254.10` | Vaultwarden, Keycloak, PostgreSQL |
 | `de-fsn1` | `de-fsn1-km` | `trusted` | `10.0.254.11` | TriliumNext, `oauth2-proxy` |
