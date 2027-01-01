@@ -41,3 +41,62 @@
 
 - name: Ensure ssh validation and reload handlers run before verification
   ansible.builtin.meta: flush_handlers
+
+- name: Read OpenSSH configuration file timestamps
+  become: true
+  ansible.builtin.stat:
+    path: '{{ item }}'
+  loop:
+    - /etc/ssh/sshd_config
+    - /etc/ssh/sshd_config.d/99-homelab-sftp.conf
+  register: base_ssh_config_stats
+
+# Last-resort command: no native Ansible module exposes systemd unix timestamps for ReloadTimestamp.
+- name: Read ssh service start and reload timestamps
+  become: true
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - show
+      - ssh
+      - --timestamp=unix
+      - --value
+      - -p
+      - ActiveEnterTimestamp
+      - -p
+      - ReloadTimestamp
+  register: base_ssh_service_timestamps
+  changed_when: false
+  check_mode: false
+
+- name: Compute whether running ssh daemon predates on-disk configuration
+  ansible.builtin.set_fact:
+    base_ssh_config_max_mtime: >-
+      {{ (base_ssh_config_stats.results
+          | selectattr('stat.exists', 'equalto', true)
+          | map(attribute='stat.mtime')
+          | map('int')
+          | list + [0]) | max }}
+    base_ssh_daemon_last_load: >-
+      {{ (base_ssh_service_timestamps.stdout_lines
+          | map('regex_findall', '[0-9]+')
+          | flatten
+          | map('int')
+          | list + [0]) | max }}
+
+# Last-resort command: no native Ansible module validates OpenSSH configuration before reload.
+- name: Validate OpenSSH configuration before reloading stale ssh daemon
+  become: true
+  ansible.builtin.command:
+    argv:
+      - sshd
+      - -t
+  changed_when: false
+  when: (base_ssh_daemon_last_load | int) < (base_ssh_config_max_mtime | int)
+
+- name: Ensure stale ssh daemon is reloaded with current configuration
+  become: true
+  ansible.builtin.systemd_service:
+    name: ssh
+    state: reloaded
+  when: (base_ssh_daemon_last_load | int) < (base_ssh_config_max_mtime | int)

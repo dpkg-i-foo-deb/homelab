@@ -192,3 +192,50 @@
     fail_msg: >-
       OpenSSH on {{ inventory_hostname }} has no active 'subsystem sftp' directive in 'sshd -T'.
       Ansible SFTP/SCP transfers will silently fall back to piped.
+
+- name: Read OpenSSH configuration file timestamps for daemon freshness check
+  become: true
+  ansible.builtin.stat:
+    path: '{{ item }}'
+  loop:
+    - /etc/ssh/sshd_config
+    - /etc/ssh/sshd_config.d/99-homelab-sftp.conf
+  register: base_verify_ssh_config_stats
+
+# Last-resort command: no native Ansible module exposes systemd unix timestamps for ReloadTimestamp.
+- name: Read ssh service start and reload timestamps for daemon freshness check
+  become: true
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - show
+      - ssh
+      - --timestamp=unix
+      - --value
+      - -p
+      - ActiveEnterTimestamp
+      - -p
+      - ReloadTimestamp
+  register: base_verify_ssh_service_timestamps
+  changed_when: false
+  check_mode: false
+
+- name: Ensure running ssh daemon has loaded latest on-disk configuration
+  ansible.builtin.assert:
+    that:
+      - >-
+        ((base_verify_ssh_service_timestamps.stdout_lines
+          | map('regex_findall', '[0-9]+')
+          | flatten
+          | map('int')
+          | list + [0]) | max)
+        >=
+        ((base_verify_ssh_config_stats.results
+          | selectattr('stat.exists', 'equalto', true)
+          | map(attribute='stat.mtime')
+          | map('int')
+          | list + [0]) | max)
+    fail_msg: >-
+      Running ssh.service on {{ inventory_hostname }} has not been started or reloaded since
+      /etc/ssh/sshd_config or /etc/ssh/sshd_config.d/99-homelab-sftp.conf was last modified.
+      Run 'ansible-playbook ansible/playbooks/base.yml --limit {{ inventory_hostname }}' to reload it.

@@ -27,17 +27,20 @@
   check_mode: false
 
 # Last-resort command: no native Ansible module validates OpenSSH configuration before reload.
-- name: Validate and reload ssh service
+# Both handlers share the same listen topic so reload runs after sshd -t succeeds
+# (chaining notify: from a changed_when: false handler silently skips the downstream handler).
+- name: Validate ssh configuration before reload
   become: true
   ansible.builtin.command:
     argv:
       - sshd
       - -t
   changed_when: false
-  notify: Ensure ssh service is reloaded
+  listen: Validate and reload ssh service
 
 - name: Ensure ssh service is reloaded
   become: true
   ansible.builtin.systemd_service:
     name: ssh
     state: reloaded
+  listen: Validate and reload ssh service
