@@ -202,7 +202,7 @@
     - /etc/ssh/sshd_config.d/99-homelab-sftp.conf
   register: base_verify_ssh_config_stats
 
-# Last-resort command: no native Ansible module exposes systemd unix timestamps for ReloadTimestamp.
+# Last-resort command: no native Ansible module exposes systemd unix timestamps for StateChangeTimestamp.
 - name: Read ssh service start and reload timestamps for daemon freshness check
   become: true
   ansible.builtin.command:
@@ -215,7 +215,7 @@
       - -p
       - ActiveEnterTimestamp
       - -p
-      - ReloadTimestamp
+      - StateChangeTimestamp
   register: base_verify_ssh_service_timestamps
   changed_when: false
   check_mode: false
