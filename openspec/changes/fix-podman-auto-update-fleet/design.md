@@ -24,7 +24,7 @@
    - Podman rejects these with `Docker references with both a tag and digest are currently not supported`, forcing `podman-auto-update.service` to exit `125` every morning even once `:5000` is fixed.
 3. **Verification blind spot in `roles/podman/tasks/verify.yml` and `roles/quadlet_service/tasks/verify.yml`:**
    - `roles/podman/tasks/verify.yml` only checked `podman-auto-update.timer` (`enabled` + `active`), never `loginctl` linger or `podman auto-update --dry-run`.
-   - `roles/quadlet_service/tasks/verify.yml` only checked `'AutoUpdate=' in unit_file`, never forbidding `AutoUpdate=registry` on `@sha256:` pins or retired `:5000/` URLs.
+   - `roles/quadlet_service/tasks/verify.yml` only checked `'AutoUpdate=' in unit_file`, never forbidding `AutoUpdate=registry` on `@sha256:` pins. (Port/connectivity reachability is tested behaviorally by `podman auto-update --dry-run`, not hardcoded legacy port checks.)
 
 *(Zot logs on `registry` confirmed `onDemand: true` IS actively refreshing repositories when actually reached on `:443`.)*
 

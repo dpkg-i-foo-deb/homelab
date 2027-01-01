@@ -22,9 +22,8 @@
     that:
       - (quadlet_verify_strategy == 'none') or ("AutoUpdate=" ~ quadlet_verify_strategy in quadlet_verify_text)
       - (quadlet_verify_strategy != 'registry') or ("@sha256:" not in quadlet_service_definition.image)
-      - "':5000/' not in quadlet_service_definition.image"
     fail_msg: >-
-      Invalid Quadlet AutoUpdate or registry configuration for {{ quadlet_service_definition.name }}
+      Invalid Quadlet AutoUpdate configuration for {{ quadlet_service_definition.name }}
       on {{ inventory_hostname }}: strategy={{ quadlet_verify_strategy }},
       image={{ quadlet_service_definition.image }}.
-      Digest-pinned images (@sha256:) cannot use AutoUpdate=registry, and port :5000 is retired.
+      Digest-pinned images (@sha256:) cannot use AutoUpdate=registry.
