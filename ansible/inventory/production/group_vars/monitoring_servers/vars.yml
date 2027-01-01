@@ -10,7 +10,7 @@ gatus_image: '{{ registry_host }}.{{ internet_host }}/ghcr/twin/gatus:stable'
 perses_image: '{{ registry_host }}.{{ internet_host }}/quay/persesdev/perses:latest'
 prometheus_image: '{{ registry_host }}.{{ internet_host }}/quay/prometheus/prometheus:latest'
 thanos_image: '{{ registry_host }}.{{ internet_host }}/quay/thanos/thanos:v0.42.4'
-victorialogs_image: '{{ registry_host }}.{{ internet_host }}/ghcr/victoriametrics/victoria-logs:latest'
+victorialogs_image: '{{ registry_host }}.{{ internet_host }}/quay/victoriametrics/victoria-logs:latest'
 otelcol_image: '{{ registry_host }}.{{ internet_host }}/ghcr/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector-contrib:latest'
 alertmanager_image: '{{ registry_host }}.{{ internet_host }}/quay/prometheus/alertmanager:latest'
 
