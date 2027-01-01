@@ -14,7 +14,7 @@
   tags:
     - ssh-keys
   vars:
-    remote_access_pubkey_path: '/home/bmc/.config/termix/remote_access_ed25519.pub'
+    remote_access_pubkey_path: '/home/bmc/.config/termix/remote_access.pub'
   tasks:
     - name: Ensure CI/CD SSH key is authorized for Ansible account
       become: true

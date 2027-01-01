@@ -13,16 +13,16 @@ Termix on `de-fsn1-remote` SHALL load its SSH host list from a declarative `vers
 - **THEN** its `ip` is `host.containers.internal` and its `port` is `22`
 
 ### Requirement: Dedicated Tool-Agnostic Remote-Access SSH Key
-Termix SHALL authenticate to managed hosts using a dedicated Ed25519 keypair (`remote_access_ed25519`) separate from automation/CI keys, without committing private key material to the repository or embedding it inside `hosts.yaml`.
+Termix SHALL authenticate to managed hosts using a dedicated Ed25519 keypair (`remote_access`) separate from automation/CI keys, without committing private key material to the repository or embedding it inside `hosts.yaml`.
 
 #### Scenario: Least-privilege key generation and mount
 - **WHEN** `ansible/playbooks/remote.yml` runs on `de-fsn1-remote`
 - **THEN** `/home/bmc/.config/termix` has mode `0700` owned by `bmc:bmc` and is mounted read-only to `/config:ro,z`
-- **AND** `/home/bmc/.config/termix/remote_access_ed25519` has mode `0600` owned by `bmc:bmc`
-- **AND** every host entry in `hosts.yaml` specifies `authType: key` and `key: { file: /config/remote_access_ed25519 }`
+- **AND** `/home/bmc/.config/termix/remote_access` has mode `0600` owned by `bmc:bmc`
+- **AND** every host entry in `hosts.yaml` specifies `authType: key` and `key: { file: /config/remote_access }`
 
 #### Scenario: Public key authorized fleet-wide via base.yml (bmc only)
 - **WHEN** `ansible/playbooks/base.yml` (`tags: [ssh-keys]`) executes across `hosts: all`
-- **THEN** the generated `remote_access_ed25519.pub` key is present in `authorized_keys` **only for `bmc`** on all 22 managed hosts (never `ansible` or `root`)
+- **THEN** the generated `remote_access.pub` key is present in `authorized_keys` **only for `bmc`** on all 22 managed hosts (never `ansible` or `root`)
 - **AND** `ansible/playbooks/remote.yml` does not push SSH keys to other hosts
 - **AND** existing authorized keys are preserved (`exclusive: false`) until OpenTofu/hypervisor keys are declared in Ansible

@@ -5,7 +5,7 @@
     - termix-deploy
   vars:
     termix_config_dir: '/home/{{ container_user }}/.config/termix'
-    termix_remote_access_key: '{{ termix_config_dir }}/remote_access_ed25519'
+    termix_remote_access_key: '{{ termix_config_dir }}/remote_access'
     termix_hosts_config_path: '{{ termix_config_dir }}/hosts.yaml'
     termix_owner_username: 'Mateo Estrada Ramírez'
   tasks:
@@ -154,7 +154,7 @@
           - _self_entry[0].ip == 'host.containers.internal'
           - _self_entry[0].port == 22
           - (_parsed_hosts.hosts | map(attribute='username') | unique | list) == ['bmc']
-          - (_parsed_hosts.hosts | map(attribute='key') | map(attribute='file') | unique | list) == ['/config/remote_access_ed25519']
+          - (_parsed_hosts.hosts | map(attribute='key') | map(attribute='file') | unique | list) == ['/config/remote_access']
           - (_parsed_hosts.hosts | map(attribute='authType') | unique | list) == ['key']
           - "'PRIVATE KEY' not in _raw_hosts_yaml"
         fail_msg: >-
