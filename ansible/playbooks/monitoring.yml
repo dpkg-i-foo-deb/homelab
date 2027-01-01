@@ -446,12 +446,13 @@
 
     - name: Render Perses configuration
       become: true
+      no_log: true
       ansible.builtin.template:
         src: templates/perses/config.yml.j2
         dest: '{{ monitoring_config_base }}/perses/config.yml'
         owner: '{{ container_user }}'
         group: '{{ container_user }}'
-        mode: '0644'
+        mode: '0600'
 
     - name: Provision Perses homelab project
       become: true
@@ -697,21 +698,10 @@
       delay: 5
       until: _perses_health.status == 200
 
-    - name: Read provisioned Perses global datasources
+    - name: Ensure unauthenticated Perses API requests are rejected (OIDC enforced)
       ansible.builtin.uri:
         url: 'http://127.0.0.1:{{ perses_port }}/api/v1/globaldatasources'
-        status_code: [200]
-      register: _perses_global_datasources
-
-    - name: Ensure Perses homelab-metrics global datasource is provisioned
-      ansible.builtin.assert:
-        that:
-          - >-
-            'homelab-metrics' in
-            (_perses_global_datasources.json | map(attribute='metadata.name') | list)
-        fail_msg: >-
-          Perses on {{ inventory_hostname }} does not have global datasource 'homelab-metrics'
-          loaded (got: {{ _perses_global_datasources.json | map(attribute='metadata.name') | list }}).
+        status_code: [401]
 
     - name: Assert Gatus health endpoint responds 200
       ansible.builtin.uri:

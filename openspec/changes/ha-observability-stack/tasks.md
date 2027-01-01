@@ -39,6 +39,7 @@
 - [ ] Assert retention flags are live: Prometheus `/api/v1/status/flags` shows expected `retention.time`/`retention.size`, Thanos Compactor runs with the three `--retention.resolution-*` flags, VictoriaLogs runs with `-retentionPeriod` and `-retention.maxDiskSpaceUsageBytes`, and the Garage `observability` bucket reports the `10 GiB` quota.
 - [ ] Confirm Coraza WAF does not block Thanos S3 calls (including Compactor `DELETE`s) on `s3.baremetalcloud.org` (`coraza_audit.log` clean on both proxies).
 - [ ] Assert `grafana`, `loki`, and `promtail` systemd services are absent/inactive.
+- [ ] Configure native Keycloak OIDC in `templates/perses/config.yml.j2` (`mode: '0600'`, `no_log: true`) reusing `metrics_client` / `metrics_secret` from `group_vars/all.yml`, and assert unauthenticated `GET /api/v1/globaldatasources` returns `401` while `/api/v1/health` returns `200`.
 - [ ] Run `ansible-lint ansible/playbooks/` and `ansible-playbook --syntax-check ansible/playbooks/monitoring.yml ansible/playbooks/reverse_proxy.yml` (never suggest full `site.yml`).
 
 ## 6. Documentation & Pre-PR / Pre-Archive Sync Gate

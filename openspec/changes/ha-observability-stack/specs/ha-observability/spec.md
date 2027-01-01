@@ -65,3 +65,10 @@ Every stateful observability component SHALL enforce both a time-based and a siz
 #### Scenario: Bucket quota protects pgBackRest capacity
 - **WHEN** the `observability` bucket reaches its `10 GiB` quota
 - **THEN** Garage rejects further observability uploads (alerting fires), local Prometheus keeps scraping, and `pgbackrest` backups retain their remaining Garage capacity
+
+### Requirement: Native Keycloak OIDC authentication on Perses
+Perses SHALL enforce native OIDC authentication against the homelab Keycloak realm (`security.enable_auth: true`, `enable_native: false`) reusing the existing vaulted `metrics_client` and `metrics_secret` credentials and Keycloak client in `ansible/playbooks/security.yml`. Perses `config.yml` SHALL be rendered with mode `0600` and `no_log: true`.
+
+#### Scenario: Unauthenticated API access is denied while health checks stay open
+- **WHEN** `monitoring.yml` verification probes Perses without credentials
+- **THEN** `GET /api/v1/health` returns `200` and `GET /api/v1/globaldatasources` returns `401`

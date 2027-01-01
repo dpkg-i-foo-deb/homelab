@@ -153,6 +153,14 @@ At query time, **Thanos Query** asks each Sidecar (recent data) and **Thanos Sto
 - Replace `grafana.caddy.j2` with `perses.caddy.j2` on both `co-axm1-proxy` and `de-fsn1-proxy` (`metrics.baremetalcloud.org`), configuring `lb_policy first` (`co-axm1-proxy` tries `http://10.0.7.10:3000` then `http://10.0.255.10:3000`; `de-fsn1-proxy` tries `http://10.0.255.10:3000` then `http://10.0.7.10:3000`) with `/api/v1/health` health check.
 - Set `TZ=UTC` on observability containers so metrics/logs correlate cleanly; configure `America/Bogota` display timezone inside Perses UI/dashboard defaults.
 
+## Authentication (Perses Native Keycloak OIDC)
+
+Because `https://metrics.baremetalcloud.org` is exposed on the public internet, Perses enables **native OIDC authentication** against Keycloak (zero extra sidecar containers/RAM):
+- Reuses existing vaulted `metrics_client` and `metrics_secret` in `ansible/playbooks/group_vars/all.yml` and the existing `Ensure Metrics service is registered as a client` task in `ansible/playbooks/security.yml` (which already permits `https://metrics.baremetalcloud.org/*`).
+- Sets `security.enable_auth: true`, `security.authentication.providers.enable_native: false`, and `security.authentication.providers.oidc` (`slug_id: keycloak`, `issuer: https://{{ auth_host }}.{{ internet_host }}/realms/{{ homelab_realm }}`, `scopes: [openid, profile, email, roles]`, `logout.enabled: true`).
+- Renders `config.yml` with `mode: '0600'` and `no_log: true` since it contains `metrics_secret`.
+- Verification asserts `/api/v1/health` returns `200` (unauthenticated) and `/api/v1/globaldatasources` returns `401` (enforcing auth).
+
 ## Risks & Mitigations
 
 | Risk | Mitigation |

@@ -12,7 +12,25 @@ provisioning:
   interval: 1m
 
 security:
+  enable_auth: true
   readonly: false
+  authentication:
+    disable_sign_up: false
+    providers:
+      enable_native: false
+      oidc:
+        - slug_id: keycloak
+          name: 'Keycloak'
+          client_id: '{{ metrics_client }}'
+          client_secret: '{{ metrics_secret }}'
+          issuer: 'https://{{ auth_host }}.{{ internet_host }}/realms/{{ homelab_realm }}'
+          scopes:
+            - openid
+            - profile
+            - email
+            - roles
+          logout:
+            enabled: true
 
 datasource:
   proxy:
