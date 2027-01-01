@@ -509,6 +509,18 @@
         group: '{{ container_user }}'
         mode: '0644'
 
+    - name: Ensure Perses RBAC GlobalRole and GlobalRoleBinding are provisioned
+      become: true
+      ansible.builtin.copy:
+        src: 'templates/perses/provisioning/{{ item }}'
+        dest: '{{ monitoring_config_base }}/perses/provisioning/{{ item }}'
+        owner: '{{ container_user }}'
+        group: '{{ container_user }}'
+        mode: '0644'
+      loop:
+        - globalrole-admin.json
+        - globalrolebinding-admins.json
+
     - name: Provision Perses default metrics datasource
       become: true
       vars:
