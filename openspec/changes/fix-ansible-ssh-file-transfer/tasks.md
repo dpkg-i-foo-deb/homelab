@@ -9,7 +9,7 @@
 - [x] Add `openssh-sftp-server` and `Subsystem sftp /usr/lib/openssh/sftp-server` to `infra/environments/cube-server/cloud-init/generic.yml.tftpl` and `infra/environments/vps-hetzner/cloud-init/generic.yml.tftpl`.
 - [x] Add declarative `Ensure openssh-sftp-server is installed` and `99-homelab-sftp.conf` drop-in (with `sshd -t` validation before reload) to `roles/base/tasks/ssh.yml`.
 - [x] Add read-only SFTP subsystem verification assertion to `roles/base/tasks/verify.yml`.
-- [ ] Set explicit `transfer_method = sftp` in `ansible.cfg` `[ssh_connection]` **after** `base.yml` converges once across all hosts (so future regressions fail loudly without blocking initial rollout).
+- [x] Keep default `transfer_method = smart` in `ansible.cfg` (do **not** pin `sftp` — keep fallback warnings visible if SFTP ever regresses).
 
 ## 3. Fleet Convergence & Verification
 - [ ] Run `ansible-lint` and `--syntax-check` on `ansible/playbooks/base.yml`.

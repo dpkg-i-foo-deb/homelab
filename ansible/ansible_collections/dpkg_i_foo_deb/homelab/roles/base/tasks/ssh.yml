@@ -5,6 +5,16 @@
     name: openssh-sftp-server
     state: present
 
+- name: Ensure /etc/ssh/sshd_config includes drop-in directory
+  become: true
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: '^Include\s+/etc/ssh/sshd_config\.d/\*\.conf'
+    line: 'Include /etc/ssh/sshd_config.d/*.conf'
+    insertbefore: BOF
+    state: present
+  notify: Validate and reload ssh service
+
 # Last-resort command: no native Ansible module inspects effective sshd -T subsystem config.
 - name: Ensure effective sshd configuration is read for SFTP subsystem check
   become: true
@@ -28,3 +38,6 @@
       Subsystem sftp /usr/lib/openssh/sftp-server
   when: "'subsystem sftp ' not in (base_sshd_effective_config.stdout | lower)"
   notify: Validate and reload ssh service
+
+- name: Ensure ssh validation and reload handlers run before verification
+  ansible.builtin.meta: flush_handlers

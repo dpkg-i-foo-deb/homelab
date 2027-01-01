@@ -61,6 +61,8 @@ write_files:
 # Keep apt-daily / apt-daily-upgrade enabled for unattended security upgrades;
 # kill timers that aren't useful on system containers.
 runcmd:
+  - grep -qE '^Include[[:space:]]+/etc/ssh/sshd_config\.d/\*\.conf' /etc/ssh/sshd_config || sed -i '1i Include /etc/ssh/sshd_config.d/*.conf' /etc/ssh/sshd_config
+  - sshd -t && systemctl reload ssh
   - systemd-tmpfiles --create --prefix /var/log/journal
   - systemctl restart systemd-journald
   - systemctl enable --now apt-daily.timer
